@@ -8,7 +8,7 @@ Append-only log of completed tasks, architectural decisions, public interfaces, 
 
 ## Architecture Overview
 
-* **Status:** Milestone 1 (Project Scaffold) is built. The installable package, its empty layers, the guardrail tests, and Windows CI exist. No product features exist yet.
+* **Status:** Milestone 1 (Project Scaffold) is built. Milestone 2 (Paths, Settings & Logs) is in progress. No product features exist yet.
 * **Core Domain (`src/lumara/engine`):** Customer, case, document, questionnaire, and notification rules plus the `Protocol` ports they depend on. No GUI, SQL, network, or PDF imports.
 * **Adapters (`src/lumara/adapters`):** Implementations of engine ports: database, file vault, mail, SMS, PDF, and credential storage.
 * **Desktop UI (`src/lumara/ui`):** Tkinter / `ttk` views that call engine services through a background worker.
@@ -112,3 +112,13 @@ Append-only log of completed tasks, architectural decisions, public interfaces, 
   * Fixed `scripts/check-boundary.ps1`, which stopped with an error on empty and one-line files.
 * **Public Interfaces / Targets Available:**
   * `RUFF_SAMPLES` and `BOUNDARY_SAMPLES` in `tests/test_quality_gates.py`. A new Ruff rule or boundary pattern needs a sample there, or the tests fail.
+
+### Issue #13 — Data and asset folders for every kind of run
+* **Date:** 2026-12-31
+* **Changes:**
+  * Added `src/lumara/adapters/runtime/paths.py`. The data folder is `LUMARA_DATA_DIR`, then `data` beside `Lumara.exe`, then `%LOCALAPPDATA%\Lumara`. A source run uses `data` in the repository.
+  * Lumara refuses a data folder that is missing, write-protected, or inside the program's own files.
+  * Added `tests/test_runtime_paths.py`, which uses real Windows permissions and a real folder link.
+* **Public Interfaces / Targets Available:**
+  * `RunContext.current()`, `resolve_paths(context) -> RuntimePaths`, `prepare_data_folders(paths)`, `DataMode`, `DataFolderError`
+  * Milestone 5 must bundle `packaging/assets` under the name `assets`.
