@@ -9,6 +9,7 @@ updated: 2026-12-31
 - **No real messages:** Keep Dry-Run mode on in development. Tests use placeholder contacts such as `client@example.com` and fake mail and SMS adapters.
 - **Public repository:** Never commit databases, vault files, generated PDFs, exports, or screenshots that contain customer data.
 - **PowerShell 5.1:** Do not chain commands with `&&`. Run them one at a time and check `$LASTEXITCODE -eq 0`.
+- **PowerShell lists:** Write `@(Get-Content ...)` when the result is counted or looped over by index. PowerShell 5.1 returns plain text for a one-line file and nothing for an empty one, and `.Count` then fails in strict mode.
 - **CI on Windows:** Put one command in each workflow step. A PowerShell step reports only its last command's exit code, so an earlier failure in the same step is hidden.
 - **Console encoding:** Use `python -X utf8` when a script prints non-ASCII text to a Windows console.
 - **Tkinter tests:** Create one hidden root per test and destroy it afterwards. Keep logic in presenters so most tests need no window.

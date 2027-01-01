@@ -91,7 +91,8 @@ foreach ($boundary in $config.boundaries) {
     foreach ($filePath in $matchedFiles) {
         $totalFilesChecked += 1
         $relFile = $filePath.Substring($ProjectRoot.Length).TrimStart('\', '/')
-        $lines = Get-Content -LiteralPath $filePath -Encoding UTF8
+        # Get-Content returns no list for an empty or one-line file, so @() makes one.
+        $lines = @(Get-Content -LiteralPath $filePath -Encoding UTF8)
 
         for ($lineIdx = 0; $lineIdx -lt $lines.Count; $lineIdx++) {
             $lineText = $lines[$lineIdx]
