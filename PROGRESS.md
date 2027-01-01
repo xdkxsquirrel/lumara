@@ -203,3 +203,17 @@ Append-only log of completed tasks, architectural decisions, public interfaces, 
   * `UuidText`, `UtcTimestamp`, and `record_table(name, metadata, *columns)` in `lumara.adapters.database.columns`
   * `METADATA`, `NAMING_RULE`, and `RECORD_TABLES` in `lumara.adapters.database.tables`
   * A new kind of record needs a table made with `record_table`, one column for each field with the same name, and an entry in `RECORD_TABLES`. A test fails when one of them is missing.
+
+### Issue #26 — Upgrades for existing databases
+* **Date:** 2027-01-01
+* **Changes:**
+  * Added `src/lumara/adapters/database/upgrades.py`. Numbered upgrades bring an older database up to date, all together or not at all. There are none yet.
+  * A database of another program, of a newer version, or with another history is refused and not changed.
+  * `Database` has a second parameter, `Access`. `UPGRADE` leaves links unchecked while a table is replaced, and `LOOK` changes nothing in the file.
+  * Added `tests/test_database_upgrades.py`. It upgrades made-up linked records, makes upgrades fail, and starts four real processes together.
+  * Added ADR-0002 with the reasons for this design.
+* **Public Interfaces / Targets Available:**
+  * `upgrade_database(path, upgrades, clock) -> UpgradeResult`, `Upgrade(number, name, apply)`, and `UPGRADES` in `lumara.adapters.database.upgrades`
+  * `Access.RECORDS` (default), `Access.UPGRADE`, and `Access.LOOK` in `lumara.adapters.database.connection`
+  * `find_schema_differences(metadata, upgrades)` in `tests/database_checks.py`
+  * To change a table, add an `Upgrade` at the end of `UPGRADES` and the same change in `tables.py`. A test fails when only one of them is done. Never change a released upgrade.

@@ -17,7 +17,7 @@ from sqlalchemy import Connection
 from sqlalchemy.exc import OperationalError
 
 from lumara.adapters.database import connection as connection_module
-from lumara.adapters.database.connection import Database
+from lumara.adapters.database.connection import Access, Database
 from lumara.engine.records import StorageError
 
 PRIVATE = "Jane Example"
@@ -107,19 +107,33 @@ def test_link_to_a_missing_record_is_refused(database: Database) -> None:
         connection.exec_driver_sql("INSERT INTO note VALUES ('nobody')")
 
 
+@pytest.mark.parametrize(("access", "links"), [(Access.RECORDS, 1), (Access.UPGRADE, 0)])
 def test_every_connection_has_the_safe_settings(
-    database: Database, second_window: Database
+    access: Access, links: int, database: Database, path: Path
 ) -> None:
     """A power cut cannot be tested, so this checks the setting that protects against it."""
-    for window in (database, second_window):
-        with window.read() as connection:
-            assert connection.exec_driver_sql("PRAGMA journal_mode").scalar() == "wal"
-            # 2 is the number of FULL.
-            assert connection.exec_driver_sql("PRAGMA synchronous").scalar() == 2
-            # None means that Python starts no transactions by itself.
-            driver = connection.connection.driver_connection
-            assert isinstance(driver, sqlite3.Connection)
-            assert driver.isolation_level is None
+    second_window = Database(path, access)
+    with closing(second_window), database.read(), second_window.read() as connection:
+        assert connection.exec_driver_sql("PRAGMA journal_mode").scalar() == "wal"
+        # 2 is the number of FULL.
+        assert connection.exec_driver_sql("PRAGMA synchronous").scalar() == 2
+        assert connection.exec_driver_sql("PRAGMA foreign_keys").scalar() == links
+        # None means that Python starts no transactions by itself.
+        driver = connection.connection.driver_connection
+        assert isinstance(driver, sqlite3.Connection)
+        assert driver.isolation_level is None
+
+
+def test_look_changes_nothing(path: Path) -> None:
+    """The file could belong to another program, which may not expect another journal mode."""
+    with closing(sqlite3.connect(path)) as other, other:
+        other.execute("CREATE TABLE customer (visits INTEGER)")
+        other.execute("INSERT INTO customer VALUES (7)")
+    before = path.read_bytes()
+    with closing(Database(path, Access.LOOK)) as file, file.read() as connection:
+        assert visits(connection) == 7
+    assert path.read_bytes() == before
+    assert files_beside(path) == [path.name]
 
 
 # --- Several windows -----------------------------------------------------------------------

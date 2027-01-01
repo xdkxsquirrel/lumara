@@ -1,13 +1,22 @@
-"""Checks that every table follows the layout that storage and a remote database rely on."""
+"""Checks that every table follows the layout that storage and a remote database rely on.
+
+It also compares the tables with the result of the upgrades.
+"""
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
+import tempfile
+from collections.abc import Iterator, Mapping, Sequence
+from contextlib import closing
 from dataclasses import fields
+from pathlib import Path
 
-from sqlalchemy import Integer, MetaData, Table, Text
+from sqlalchemy import Connection, Inspector, Integer, MetaData, Table, Text, inspect
 
+from fakes import FixedClock
 from lumara.adapters.database.columns import UtcTimestamp, UuidText
+from lumara.adapters.database.connection import Database
+from lumara.adapters.database.upgrades import FINISHED_UPGRADES, Upgrade, upgrade_database
 
 # Written down a second time on purpose, so that a change to `record_table` is noticed.
 STANDARD_COLUMNS = {
@@ -79,3 +88,69 @@ def field_problems(kind: type, table: Table) -> Iterator[str]:
         yield f"field {name} has no column"
     for name in columns - names:
         yield f"column {name} has no field"
+
+
+def find_schema_differences(metadata: MetaData, upgrades: Sequence[Upgrade]) -> list[str]:
+    """Return where a new database from the tables differs from an upgraded one.
+
+    Args:
+        metadata: The collection that holds the newest definition of every table.
+        upgrades: All upgrades, which should lead to the same tables.
+    """
+    with tempfile.TemporaryDirectory() as folder:
+        upgraded, defined = Path(folder) / "upgraded.db", Path(folder) / "defined.db"
+        upgrade_database(upgraded, upgrades, FixedClock())
+        with closing(Database(defined)) as database, database.write() as connection:
+            metadata.create_all(connection)
+        in_upgrades, in_tables = describe_schema(upgraded), describe_schema(defined)
+    return sorted(
+        [f"only in the upgrades: {line}" for line in in_upgrades - in_tables]
+        + [f"only in the tables: {line}" for line in in_tables - in_upgrades]
+    )
+
+
+def describe_schema(path: Path) -> set[str]:
+    """Return one line for each column and rule in a database.
+
+    The order of the columns is left out, because an upgrade can add one only at the end. Default
+    values are left out too, because an upgrade needs one to add a required column.
+    """
+    lines: set[str] = set()
+    with closing(Database(path)) as database, database.read() as connection:
+        inspector = inspect(connection)
+        for table in set(inspector.get_table_names()) - {FINISHED_UPGRADES.name}:
+            found = [*describe_columns(inspector, table), *describe_rules(inspector, table)]
+            if is_strict(connection, table):
+                found.append("strict")
+            lines |= {f"{table}: {line}" for line in found}
+    return lines
+
+
+def describe_columns(inspector: Inspector, table: str) -> Iterator[str]:
+    """Yield a line for each column, for the key, and for each link."""
+    for column in inspector.get_columns(table):
+        use = "optional" if column["nullable"] else "required"
+        yield f"column {column['name']} {column['type']} {use}"
+    key = inspector.get_pk_constraint(table)
+    yield f"key {key['name']} ({', '.join(key['constrained_columns'])})"
+    for link in inspector.get_foreign_keys(table):
+        source = f"{link['name']} ({', '.join(link['constrained_columns'])})"
+        target = f"{link['referred_table']} ({', '.join(link['referred_columns'])})"
+        yield f"link {source} to {target} {link['options'].get('ondelete', 'NO ACTION')}"
+
+
+def describe_rules(inspector: Inspector, table: str) -> Iterator[str]:
+    """Yield a line for each unique value, checked rule, and index."""
+    for unique in inspector.get_unique_constraints(table):
+        yield f"unique {unique['name']} ({', '.join(unique['column_names'])})"
+    for rule in inspector.get_check_constraints(table):
+        yield f"rule {rule['name']} {' '.join(rule['sqltext'].split())}"
+    for index in inspector.get_indexes(table):
+        kind = "unique index" if index["unique"] else "index"
+        yield f"{kind} {index['name']} ({', '.join(map(str, index['column_names']))})"
+
+
+def is_strict(connection: Connection, table: str) -> bool:
+    """Return whether SQLite checks the type of each value in a table."""
+    statement = "SELECT strict FROM pragma_table_list WHERE name = ?"
+    return bool(connection.exec_driver_sql(statement, (table,)).scalar_one())
