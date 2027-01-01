@@ -10,6 +10,7 @@ import sqlite3
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
+from enum import Enum
 from pathlib import Path
 
 from sqlalchemy import URL, Connection, Engine, ExceptionContext, create_engine, event
@@ -40,23 +41,37 @@ FILE_CODES = frozenset(
 )
 
 
+class Access(Enum):
+    """What a database is opened for."""
+
+    # Load and save records.
+    RECORDS = "records"
+    # Change tables. SQLite does not check links, because it would delete every linked record when
+    # a table is replaced by a new version of itself.
+    UPGRADE = "upgrade"
+    # Find out what the file is. Nothing in it changes, not even the journal mode, because it could
+    # belong to another program.
+    LOOK = "look"
+
+
 class Database:
     """Gives connections to one SQLite file, each inside a transaction.
 
     Background threads may use it at the same time.
     """
 
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, access: Access = Access.RECORDS) -> None:
         """Remember the file without opening it.
 
         Args:
             path: The database file. SQLite creates it when it is first used, but not its folder.
+            access: What the connections are used for.
         """
         self._path = path
         self._reader = create_engine(
             # The URL only tells SQLAlchemy that this is a file. `creator` opens it.
             URL.create("sqlite", database=str(path)),
-            creator=lambda: _open_connection(path),
+            creator=lambda: _open_connection(path, access),
             # Error messages would otherwise repeat the saved values, such as a customer's name.
             hide_parameters=True,
         )
@@ -102,7 +117,7 @@ class Database:
             raise StorageError(_describe(error, self._path)) from error
 
 
-def _open_connection(path: Path) -> sqlite3.Connection:
+def _open_connection(path: Path, access: Access) -> sqlite3.Connection:
     """Open the file with settings that protect the records.
 
     Raises:
@@ -118,10 +133,13 @@ def _open_connection(path: Path) -> sqlite3.Connection:
         # SQLAlchemy lends a connection to one thread at a time, but not always to the same one.
         check_same_thread=False,
     )
+    if access is Access.LOOK:
+        return connection
     try:
         _share_between_windows(connection, path)
-        # SQLite ignores links between tables by default.
-        connection.execute("PRAGMA foreign_keys = ON")
+        # SQLite ignores this setting inside a transaction, so it is made here.
+        links = "OFF" if access is Access.UPGRADE else "ON"
+        connection.execute(f"PRAGMA foreign_keys = {links}")
         # Wait for the disk after every save, so that a power cut cannot undo it.
         connection.execute("PRAGMA synchronous = FULL")
     except BaseException:

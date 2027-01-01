@@ -24,9 +24,10 @@ from sqlalchemy import (
     Uuid,
 )
 
-from database_checks import find_table_problems
+from database_checks import find_schema_differences, find_table_problems
 from lumara.adapters.database.columns import UtcTimestamp, UuidText, record_table
 from lumara.adapters.database.tables import METADATA, NAMING_RULE, RECORD_TABLES
+from lumara.adapters.database.upgrades import UPGRADES
 
 
 @dataclass(frozen=True)
@@ -78,6 +79,11 @@ def test_lumara_tables_obey_every_rule() -> None:
     """The real tables have no problems."""
     assert METADATA.naming_convention == NAMING_RULE
     assert find_table_problems(METADATA, RECORD_TABLES) == []
+
+
+def test_lumara_upgrades_lead_to_its_tables() -> None:
+    """A table that changes without an upgrade would be missing in existing databases."""
+    assert find_schema_differences(METADATA, UPGRADES) == []
 
 
 def test_correct_tables_are_accepted() -> None:
