@@ -122,3 +122,14 @@ Append-only log of completed tasks, architectural decisions, public interfaces, 
 * **Public Interfaces / Targets Available:**
   * `RunContext.current()`, `resolve_paths(context) -> RuntimePaths`, `prepare_data_folders(paths)`, `DataMode`, `DataFolderError`
   * Milestone 5 must bundle `packaging/assets` under the name `assets`.
+
+### Issue #14 — Checked application settings in settings.json
+* **Date:** 2026-12-31
+* **Changes:**
+  * Added `src/lumara/engine/settings.py` with the settings for one computer and their allowed values. The only setting so far is `log_level`.
+  * Added `src/lumara/adapters/runtime/settings_file.py`. A damaged `settings.json` is renamed and reported, a save never leaves a half-written file, and entries from a newer version are kept.
+  * Added `tests/test_settings.py` and `tests/test_settings_file.py`.
+* **Public Interfaces / Targets Available:**
+  * `AppSettings`, `LogLevel`, `LoadedSettings`, `SettingsProblem`, `SettingsError`, `parse_settings(values)`, `settings_values(settings)`
+  * `SettingsStore` in `lumara.engine.ports.settings`, implemented by `JsonSettingsStore(path)`
+  * A new setting needs a default in `AppSettings`, a line in `parse_settings` and `settings_values`, and a sample in `FIELD_SAMPLES`, or the tests fail.

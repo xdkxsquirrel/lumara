@@ -360,6 +360,7 @@ lumara/
 │       │   ├── automation.py         # Triggers, conditions, actions & due jobs
 │       │   ├── packs.py              # Industry pack validation & install
 │       │   ├── permissions.py        # Roles & record visibility
+│       │   ├── settings.py           # Settings for one computer & their allowed values
 │       │   └── reports.py            # Totals, trends & safe CSV rows
 │       ├── adapters/                 # Implementations of engine ports
 │       │   ├── database/             # SQLAlchemy Core tables, repositories & migrations
