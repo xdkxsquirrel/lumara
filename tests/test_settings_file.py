@@ -13,10 +13,10 @@ import pytest
 
 from lumara.adapters.runtime import settings_file
 from lumara.adapters.runtime.settings_file import MAX_DAMAGED_FILES, JsonSettingsStore
-from lumara.engine.settings import AppSettings, LoadedSettings, LogLevel, SettingsError
+from lumara.engine.settings import AppSettings, LoadedSettings, LogLevel, SettingsError, Theme
 
 DEFAULTS = LoadedSettings(AppSettings(), ())
-QUIET = AppSettings(log_level=LogLevel.ERROR)
+QUIET = AppSettings(log_level=LogLevel.ERROR, theme=Theme.DARK)
 DAMAGED_CONTENT = {
     "empty": b"",
     "cut-off": b'{"log_level": "debug"',
@@ -65,7 +65,7 @@ def test_missing_file_gives_defaults_and_creates_nothing(path: Path) -> None:
 @pytest.mark.parametrize("marker", [b"", b"\xef\xbb\xbf"], ids=["plain", "notepad-marker"])
 def test_good_file_is_read(path: Path, marker: bytes) -> None:
     """A file saved by Notepad with a marker at the start is not damaged."""
-    path.write_bytes(marker + b'{"log_level": "error"}')
+    path.write_bytes(marker + b'{"log_level": "error", "theme": "dark"}')
     assert JsonSettingsStore(path).load() == LoadedSettings(QUIET, ())
 
 
@@ -133,7 +133,8 @@ def test_save_and_load(path: Path) -> None:
     store = JsonSettingsStore(path)
     store.save(QUIET)
     assert store.load() == LoadedSettings(QUIET, ())
-    assert folder_content(path.parent) == {"settings.json": b'{\n  "log_level": "error"\n}\n'}
+    expected = b'{\n  "log_level": "error",\n  "theme": "dark"\n}\n'
+    assert folder_content(path.parent) == {"settings.json": expected}
 
 
 def test_save_keeps_entries_of_a_newer_version(path: Path) -> None:
@@ -141,13 +142,14 @@ def test_save_keeps_entries_of_a_newer_version(path: Path) -> None:
     newer = {
         "first": {"deep": [1, None, 2.5]},
         "log_level": "debug",
+        "theme": "light",
         "name": "Müller",
         "x": "\ud800",
     }
     path.write_text(json.dumps(newer), encoding="utf-8")
     JsonSettingsStore(path).save(QUIET)
     saved = json.loads(path.read_bytes())
-    assert saved == {**newer, "log_level": "error"}
+    assert saved == {**newer, "log_level": "error", "theme": "dark"}
     assert list(saved) == list(newer), "the order that the user chose should stay"
 
 

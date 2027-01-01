@@ -11,6 +11,7 @@ from lumara.engine.settings import (
     AppSettings,
     LoadedSettings,
     LogLevel,
+    Theme,
     parse_settings,
     settings_values,
 )
@@ -41,6 +42,12 @@ FIELD_SAMPLES: Mapping[str, FieldSample] = {
         refused=("Jane Customer", "INFO", " info", "", None, 1, True, ["info"], {"info": 1}),
         allowed="debug, info, warning, error",
     ),
+    "theme": FieldSample(
+        stored="dark",
+        value=Theme.DARK,
+        refused=("Jane Customer", "DARK", " dark", "", None, 1, True, ["dark"], {"dark": 1}),
+        allowed="light, dark",
+    ),
 }
 FIELD_NAMES = [field.name for field in fields(AppSettings)]
 REFUSED_VALUES = [
@@ -64,6 +71,7 @@ def test_no_stored_settings_gives_the_defaults() -> None:
     """An empty file is a normal start and not a problem."""
     assert parse_settings({}) == LoadedSettings(AppSettings(), ())
     assert AppSettings().log_level is LogLevel.INFO
+    assert AppSettings().theme is Theme.LIGHT
 
 
 @pytest.mark.parametrize("name", FIELD_NAMES)
@@ -84,6 +92,19 @@ def test_every_log_level_survives_a_round_trip(level: LogLevel) -> None:
     assert parse_settings(settings_values(settings)) == LoadedSettings(settings, ())
 
 
+@pytest.mark.parametrize("theme", Theme)
+def test_every_theme_survives_a_round_trip(theme: Theme) -> None:
+    """Each theme can be stored and read again."""
+    settings = AppSettings(theme=theme)
+    assert parse_settings(settings_values(settings)) == LoadedSettings(settings, ())
+
+
+def test_settings_of_an_older_version_give_the_light_theme() -> None:
+    """A file without a theme is not a mistake, and its other settings still count."""
+    loaded = parse_settings({"log_level": "debug"})
+    assert loaded == LoadedSettings(AppSettings(LogLevel.DEBUG, Theme.LIGHT), ())
+
+
 @pytest.mark.parametrize(("name", "value"), REFUSED_VALUES)
 def test_refused_value_uses_the_default_and_keeps_the_others(name: str, value: object) -> None:
     """One mistake changes one setting, and is reported with the allowed values."""
@@ -95,9 +116,10 @@ def test_refused_value_uses_the_default_and_keeps_the_others(name: str, value: o
     assert FIELD_SAMPLES[name].allowed in loaded.problems[0].message
 
 
-def test_problem_does_not_repeat_the_refused_value() -> None:
+@pytest.mark.parametrize("name", FIELD_NAMES)
+def test_problem_does_not_repeat_the_refused_value(name: str) -> None:
     """Text pasted into the wrong place does not spread to a message."""
-    loaded = parse_settings({"log_level": "Jane Customer"})
+    loaded = parse_settings({name: "Jane Customer"})
     assert "Jane" not in repr(loaded.problems)
 
 
