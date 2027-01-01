@@ -125,7 +125,7 @@ def path_fixture(tmp_path: Path) -> Path:
 @pytest.fixture(name="old_path")
 def old_path_fixture(path: Path) -> Path:
     """Return a database from the first version, with three people and their notes."""
-    assert upgrade(path, STEPS[:1]) == UpgradeResult(0, 1)
+    assert upgrade(path, STEPS[:1]) == UpgradeResult(0, 1, created=True)
     standard = f"'{START:%Y-%m-%dT%H:%M:%S.%f}Z', '{START:%Y-%m-%dT%H:%M:%S.%f}Z', 4"
     people = [("Zoë 🌵", "12"), ("O'Brien", "0"), ("No visits", None)]
     with closing(Database(path)) as database, database.write() as connection:
@@ -163,7 +163,7 @@ def files_beside(path: Path) -> list[str]:
 def test_new_database_gets_every_upgrade(prepare: Callable[[Path], None], path: Path) -> None:
     """Each finished upgrade is recorded with its name and time."""
     prepare(path)
-    assert upgrade(path, STEPS) == UpgradeResult(0, 3)
+    assert upgrade(path, STEPS) == UpgradeResult(0, 3, created=True)
     with closing(Database(path)) as database, database.read() as connection:
         found = connection.execute(select(FINISHED_UPGRADES)).all()
     assert [tuple(row) for row in found] == [(step.number, step.name, START) for step in STEPS]
@@ -171,6 +171,7 @@ def test_new_database_gets_every_upgrade(prepare: Callable[[Path], None], path: 
 
 def test_database_without_any_upgrade_is_marked(path: Path) -> None:
     """Lumara recognizes the file later, even before the first table exists."""
+    assert upgrade(path, ()) == UpgradeResult(0, 0, created=True)
     assert upgrade(path, ()) == UpgradeResult(0, 0)
     assert rows(path, "SELECT name FROM sqlite_master") == [("schema_upgrades",)]
     assert upgrade(path, STEPS[:1]) == UpgradeResult(0, 1)
@@ -311,7 +312,7 @@ def test_failed_first_upgrade_can_be_repeated(path: Path) -> None:
     with pytest.raises(ZeroDivisionError):
         upgrade(path, (STEPS[0], Upgrade(2, "fail", stop)))
     assert rows(path, "SELECT name FROM sqlite_master") == []
-    assert upgrade(path, STEPS) == UpgradeResult(0, 3)
+    assert upgrade(path, STEPS) == UpgradeResult(0, 3, created=True)
 
 
 @pytest.mark.parametrize("numbers", [[2], [0, 1], [1, 3], [1, 1], [2, 1]], ids=str)

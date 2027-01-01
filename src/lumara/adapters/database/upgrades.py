@@ -48,10 +48,17 @@ class Upgrade:
 
 @dataclass(frozen=True)
 class UpgradeResult:
-    """The last finished upgrade before and after. Both are 0 when there is none."""
+    """What happened to the database.
+
+    Attributes:
+        before: The number of the last finished upgrade, or 0 when there was none.
+        after: The same number afterwards.
+        created: Whether the database was new.
+    """
 
     before: int
     after: int
+    created: bool = False
 
 
 # Add new upgrades at the end. A test compares their result with `tables.py`.
@@ -81,11 +88,12 @@ def upgrade_database(path: Path, upgrades: Sequence[Upgrade], clock: Clock) -> U
     with closing(Database(path, Access.UPGRADE)) as database, database.write() as connection:
         # Another window may have finished the same upgrades while this one waited for its turn.
         finished = _count_finished(connection, path, upgrades)
-        if finished is None:
+        created = finished is None
+        if created:
             FINISHED_UPGRADES.create(connection)
         before = finished or 0
         _apply(connection, upgrades[before:], clock)
-    return UpgradeResult(before, len(upgrades))
+    return UpgradeResult(before, len(upgrades), created)
 
 
 def _count_finished(connection: Connection, path: Path, upgrades: Sequence[Upgrade]) -> int | None:

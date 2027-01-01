@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 from collections.abc import Callable, Iterator
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -58,6 +59,7 @@ def paths_in(data_dir: Path) -> RuntimePaths:
         assets_dir=data_dir.parent / "assets",
         data_dir=data_dir,
         settings_path=data_dir / "settings.json",
+        database_path=data_dir / "lumara.db",
         logs_dir=data_dir / "logs",
     )
 
@@ -88,6 +90,7 @@ def test_installed_run_uses_the_windows_profile(tmp_path: Path) -> None:
         assets_dir=tmp_path / "bundle" / "assets",
         data_dir=data_dir,
         settings_path=data_dir / "settings.json",
+        database_path=data_dir / "lumara.db",
         logs_dir=data_dir / "logs",
     )
 
@@ -241,9 +244,7 @@ def test_write_protected_folder_is_refused(locked_folder: Path) -> None:
 def test_write_protected_log_folder_is_refused(locked_folder: Path) -> None:
     """The log folder is checked too, because it can have its own permissions."""
     data_dir = locked_folder.parent
-    paths = RuntimePaths(
-        DataMode.OVERRIDE, data_dir / "a", data_dir, data_dir / "settings.json", locked_folder
-    )
+    paths = replace(paths_in(data_dir), logs_dir=locked_folder)
     with pytest.raises(DataFolderError, match="locked"):
         prepare_data_folders(paths)
 

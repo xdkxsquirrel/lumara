@@ -664,7 +664,7 @@ flowchart LR
 ### Key PyInstaller Design Guarantees
 
 * **Zero Python Prerequisite:** Bundles the Python runtime, Tcl/Tk (`tkinter`/`ttk`), SQLite, PDF libraries, drag-and-drop support, and TLS certificates inside `Lumara.exe`.
-* **Safe Read-Only vs. Writable Paths:** Bundled assets load from `sys._MEIPASS`. Customer data (`lumara.db`, `vault/`, `settings.json`, logs) never touches temporary extraction folders. It defaults to `%LOCALAPPDATA%\Lumara\`, a portable sibling `data/` directory if present, or `LUMARA_DATA_DIR`. A run from source uses `data/` in the repository, so development never opens an installed copy's data. Lumara stops with a message when it cannot find or write to the data folder, read its settings, or open its log.
+* **Safe Read-Only vs. Writable Paths:** Bundled assets load from `sys._MEIPASS`. Customer data (`lumara.db`, `vault/`, `settings.json`, logs) never touches temporary extraction folders. It defaults to `%LOCALAPPDATA%\Lumara\`, a portable sibling `data/` directory if present, or `LUMARA_DATA_DIR`. A run from source uses `data/` in the repository, so development never opens an installed copy's data. Lumara stops with a message when it cannot find or write to the data folder, read its settings, open its log, or use its database.
 * **Data Survives Upgrades:** Replacing `Lumara.exe` leaves customer data in place. Lumara saves a backup before it upgrades the database.
 * **Automated Executable Verification:** Running `dist\Lumara.exe --headless-smoke` checks every bundled import, the database setup, and a headless Tkinter start and stop, then exits `0`. The executable is built from Milestone 5 onward, so packaging problems surface early.
 
