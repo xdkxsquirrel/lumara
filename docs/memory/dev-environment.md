@@ -2,7 +2,7 @@
 name: dev-environment
 description: "Isolating Lumara dev and test runs from real customer data, plus Windows, Tkinter, and packaging traps"
 type: environment
-updated: 2026-12-31
+updated: 2027-01-01
 ---
 
 - **Live data isolation:** Set `LUMARA_DATA_DIR` to a scratch folder (for example `.scratch/dev-data`) for every dev run. `tests/conftest.py` does this for every test and every program that a test starts. Never open the real `%LOCALAPPDATA%\Lumara\` data from a test.
@@ -19,6 +19,11 @@ updated: 2026-12-31
 - **Console encoding:** Use `python -X utf8` when a script prints non-ASCII text to a Windows console.
 - **Tkinter tests:** Create one hidden root per test and destroy it afterwards. Keep logic in presenters so most tests need no window.
 - **SQLite location:** WAL mode does not work on network drives. Keep the database on a local disk until the remote database milestones.
+- **SQLite transactions:** Use `Database` in `adapters/database/connection.py`, never `create_engine` or `sqlite3.connect` directly. With the default settings, tables from a failed transaction stay behind. With a plain `BEGIN`, a read followed by a write fails at once when another window has saved in between.
+- **SQLite on a full disk:** SQLite undoes the whole transaction by itself. Code that handles the error and goes on would save its later changes without the earlier ones, and get no error. `Database` refuses everything after that point.
+- **SQLite start:** `PRAGMA journal_mode = WAL` can fail at once while another window uses a new file, even with a busy timeout. In a test, 3 of 48 windows that opened a new file together failed. Repeat it for a few seconds.
+- **SQLite error messages:** SQLAlchemy repeats the saved values in its errors unless `hide_parameters=True` is set.
+- **SQLite copies:** Copying only `lumara.db` while Lumara is open loses data, because the newest changes are still in `lumara.db-wal`. Use SQLite's own backup function.
 
 **Why:** Lumara handles private customer records and can send real email and SMS, so a careless test run could expose data or contact a client.
 **How to apply:** Follow before running the app, writing tests, or building the `.exe`. Related: [[domain-rules]].

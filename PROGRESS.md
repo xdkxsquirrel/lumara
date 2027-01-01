@@ -179,3 +179,15 @@ Append-only log of completed tasks, architectural decisions, public interfaces, 
   * `Storage.read()` and `Storage.write()`, with `get(kind, record_id)`, `add(value)`, and `save(record)`, in `lumara.engine.ports.storage`
   * `Clock` in `lumara.engine.ports.clock`, implemented by `SystemClock` in `lumara.adapters.runtime.system_clock` and by `FixedClock` in `tests/fakes.py`
   * To change a record, save `dataclasses.replace(record, value=new_value)`.
+
+### Issue #24 — Safe connections to the SQLite database
+* **Date:** 2027-01-01
+* **Changes:**
+  * Added `src/lumara/adapters/database/connection.py`. It opens the database with settings that protect records from a crash, a second window, and a failed save.
+  * Every database problem becomes a `StorageError` with a plain message that contains no saved value.
+  * After a full disk or a similar error, SQLite undoes the whole transaction by itself. `Database` then refuses the rest of the block, so that it is never saved in part.
+  * Added SQLAlchemy, the first library that ships with Lumara. Run the install command from `AGENTS.md` again after pulling this change.
+  * Added `tests/test_database_connection.py`. It ends a real process by force, and starts several at the same moment.
+* **Public Interfaces / Targets Available:**
+  * `Database(path)` with `read()`, `write()`, and `close()` in `lumara.adapters.database.connection`. `read()` and `write()` give a SQLAlchemy `Connection` inside one transaction. The folder must exist.
+  * Call `close()` at the end. Otherwise the file stays open, and Python reports a `ResourceWarning`.
