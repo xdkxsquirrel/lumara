@@ -5,7 +5,8 @@ from __future__ import annotations
 import gc
 import time
 import tkinter as tk
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from contextlib import suppress
 
 import pytest
 
@@ -59,7 +60,21 @@ def tk_root(hidden_desktop: None) -> Iterator[tk.Tk]:
     root = open_main_window()
     root.withdraw()
     yield root
-    root.destroy()
+    # A test may have closed the window already.
+    with suppress(tk.TclError):
+        root.destroy()
     # Old Tkinter variables must be cleaned up here. A background thread of a later test could
     # otherwise do it, and would fail because it is not the thread of the window.
     gc.collect()
+
+
+@pytest.fixture
+def set_scale(tk_root: tk.Tk) -> Iterator[Callable[[float], None]]:
+    """Return a function that changes the scale of the screen, for example to 1.5 for 150%.
+
+    Tk keeps the scale for every later window of the program, so this puts it back after the test.
+    """
+    before = tk_root.tk.call("tk", "scaling")
+    # Tk counts in points, with 72 in an inch, and Windows calls 96 pixels in an inch 100%.
+    yield lambda scale: tk_root.tk.call("tk", "scaling", scale * 96 / 72)
+    tk_root.tk.call("tk", "scaling", before)

@@ -14,6 +14,7 @@ from tkinter import font, ttk
 from lumara.engine.settings import Theme
 from lumara.ui.palettes import PALETTES, Palette
 from lumara.ui.styles import CLASSIC_DEFAULTS, Sizes, classic_options, ttk_styles
+from lumara.ui.window_styles import window_styles
 
 # The screen resolution that Windows calls 100%, in pixels per inch.
 _NORMAL_RESOLUTION = 96
@@ -57,7 +58,10 @@ class ThemeManager:
         # clam is the only theme of Tk that draws everything itself and lets every color change.
         if name not in self._style.theme_names():
             self._style.theme_create(name, parent="clam")
-        self._style.theme_settings(name, ttk_styles(self.palette, self._sizes()))
+        sizes = self._sizes()
+        styles = ttk_styles(self.palette, sizes)
+        styles.update(window_styles(self.palette, sizes, self._bold_font()))
+        self._style.theme_settings(name, styles)
         self._style.theme_use(name)
         self._recolor_classic_widgets()
 
@@ -65,6 +69,11 @@ class ThemeManager:
         """Measure the screen and the normal font."""
         line_height = font.nametofont("TkDefaultFont", self._root).metrics("linespace")
         return Sizes(self._root.winfo_fpixels("1i") / _NORMAL_RESOLUTION, line_height)
+
+    def _bold_font(self) -> tuple[str, int, str]:
+        """Return the normal font in bold."""
+        normal = font.nametofont("TkDefaultFont", self._root)
+        return str(normal.cget("family")), int(normal.cget("size")), "bold"
 
     def _recolor_classic_widgets(self) -> None:
         """Change the widgets that do not follow a ttk theme, and set the colors of later ones."""

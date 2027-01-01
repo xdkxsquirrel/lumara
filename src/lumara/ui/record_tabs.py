@@ -14,6 +14,8 @@ from tkinter import ttk
 from typing import Protocol
 from uuid import UUID
 
+from lumara.ui.texts import shorten
+
 # Long enough for most names. With longer tabs, only a few would fit into the window.
 MAX_TAB_LETTERS = 24
 # A style of its own, because the space for the menu button belongs to these tabs only.
@@ -105,7 +107,7 @@ class RecordTabs(ttk.Frame):
         for other in self._area.pack_slaves():
             if other is not page:
                 other.pack_forget()
-        self._ask("tab", self._area, "-text", _shorten(title))
+        self._ask("tab", self._area, "-text", shorten(title, MAX_TAB_LETTERS))
         is_inside = self._has_focus(self)
         self._select(self._area)
         if is_inside:
@@ -136,7 +138,7 @@ class RecordTabs(ttk.Frame):
         if key in self._tabs:
             tab = self._tabs[key]
             tab.heading.configure(text=title)
-            self._ask("tab", tab.frame, "-text", _shorten(title))
+            self._ask("tab", tab.frame, "-text", shorten(title, MAX_TAB_LETTERS))
 
     def close_record(self, key: RecordKey) -> bool:
         """Close the tab of a record, unless its page refuses.
@@ -191,7 +193,7 @@ class RecordTabs(ttk.Frame):
             heading.bind("<Configure>", lambda event: heading.configure(wraplength=event.width))
             header.pack(side="top", fill="x")
             page.widget.pack(in_=frame, side="top", fill="both", expand=True)
-            self._notebook.add(frame, text=_shorten(title))
+            self._notebook.add(frame, text=shorten(title, MAX_TAB_LETTERS))
         except BaseException:
             frame.destroy()
             raise
@@ -318,10 +320,3 @@ class RecordTabs(ttk.Frame):
     def _ask(self, *words: object) -> str:
         """Send a command to the notebook, and return its answer as text."""
         return str(self.tk.call(self._notebook, *words))
-
-
-def _shorten(title: str) -> str:
-    """Return the text of a tab."""
-    if len(title) <= MAX_TAB_LETTERS:
-        return title
-    return f"{title[: MAX_TAB_LETTERS - 1].rstrip()}…"
