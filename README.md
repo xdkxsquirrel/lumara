@@ -628,7 +628,7 @@ Lumara will hold private customer information, including tax documents, so prote
 | **Sensitive Fields & Files** | Encrypted with AES-256-GCM. The key is kept in Windows Credential Manager, with a recovery key for the administrator to store safely elsewhere. |
 | **Backups** | Encrypted, verified after creation, and restorable on another PC with the recovery key. |
 | **Email & SMS Credentials** | Stored in Windows Credential Manager, never in the database, settings file, or logs. |
-| **Logs** | Record IDs and error types only. Names, message text, and document contents are left out. |
+| **Logs** | Record IDs, whole numbers, and error types only. Names, message text, and document contents are left out. |
 | **CSV Exports** | Values that a spreadsheet could run as a formula are neutralized. |
 | **Accountability** | Field-level change history, plus a log of exports, permanent deletions, and permission changes. |
 

@@ -14,6 +14,7 @@ updated: 2026-12-31
 - **Document request states:** `Needed`, `Received`, `Waived`.
 - **Missing answers stay visible:** A questionnaire with an empty required answer cannot be finalized without a recorded override.
 - **Industry neutrality:** The engine contains no tax-specific terms. They live in the Tax Practice pack (enforced by `.ai/boundary-rules.json`).
+- **Logs hold no customer data:** Each module that logs uses `LOG = logging.getLogger(__name__)`. The message is literal text, and values are arguments. `SafeFormatter` shows only record IDs, whole numbers, enum members, and error types. Never pass a personal detail, such as a phone number or an amount, as a whole number.
 - **Merge tags:** Substitute only whitelisted tags. Never pass staff-written text to a template engine.
 
 **Why:** Most of these rules come from the original Lumara and the questionnaire prototype, where they prevent duplicate messages, lost follow-ups, and data leaks.

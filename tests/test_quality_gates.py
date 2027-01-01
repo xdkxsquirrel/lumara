@@ -63,6 +63,7 @@ RUFF_SAMPLES: dict[str, tuple[str, str]] = {
     "PLR0912": ("PLR0912", with_branches(pairs=4, singles=1)),
     "PLR0913": ("PLR0913", with_parameters(6)),
     "D": ("D103", HEADER + "\ndef f() -> int:\n    return 1\n"),
+    "G": ("G004", HEADER + 'import logging\n\nX = 1\nlogging.getLogger(__name__).info(f"{X}")\n'),
 }
 
 # For each typing error: the Mypy error code and the code that causes it.
