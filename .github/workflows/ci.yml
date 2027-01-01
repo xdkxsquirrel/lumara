@@ -10,12 +10,13 @@ permissions:
   contents: read
 
 jobs:
+  # The only job that runs the Bash versions of the workflow and boundary scripts.
   workflow-guardrails:
     name: Workflow Health & Boundary Isolation
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Check AI workflow structure and config health
         run: bash ./scripts/check-workflow-health.sh
@@ -23,58 +24,45 @@ jobs:
       - name: Check architectural boundary isolation
         run: bash ./scripts/check-boundary.sh
 
-  # Uncomment and customize one of the stack jobs below (see docs/LANGUAGE_PRESETS.md)
-  #
-  # test-python:
-  #   name: Python Lint, Typecheck & Tests
-  #   runs-on: ubuntu-latest
-  #   steps:
-  #     - uses: actions/checkout@v4
-  #     - uses: actions/setup-python@v5
-  #       with:
-  #         python-version: "3.12"
-  #     - run: pip install -r requirements.txt
-  #     - run: ruff check .
-  #     - run: pytest
-  #
-  # test-node:
-  #   name: TypeScript / Node Lint, Build & Tests
-  #   runs-on: ubuntu-latest
-  #   steps:
-  #     - uses: actions/checkout@v4
-  #     - uses: actions/setup-node@v4
-  #       with:
-  #         node-version: "22"
-  #     - run: npm ci
-  #     - run: npm run lint
-  #     - run: npm run typecheck
-  #     - run: npm test
-  #
-  # test-rust:
-  #   name: Rust Format, Clippy & Tests
-  #   runs-on: ubuntu-latest
-  #   steps:
-  #     - uses: actions/checkout@v4
-  #     - run: cargo fmt --all -- --check
-  #     - run: cargo clippy --all-targets -- -D warnings
-  #     - run: cargo test
-  #
-  # test-go:
-  #   name: Go Vet & Tests
-  #   runs-on: ubuntu-latest
-  #   steps:
-  #     - uses: actions/checkout@v4
-  #     - uses: actions/setup-go@v5
-  #       with:
-  #         go-version: "1.23"
-  #     - run: go vet ./...
-  #     - run: go test -race ./...
-  #
-  # test-cpp:
-  #   name: C++ CMake Build, CTest & clang-tidy
-  #   runs-on: ubuntu-latest
-  #   steps:
-  #     - uses: actions/checkout@v4
-  #     - run: cmake -B build -G Ninja -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-  #     - run: cmake --build build -j
-  #     - run: ctest --test-dir build --output-on-failure
+  python-quality:
+    name: Python Quality Gates (${{ matrix.python-version }})
+    # Lumara ships as a Windows program.
+    runs-on: windows-latest
+    # A normal run takes a few minutes. This stops a hung test long before GitHub's 6-hour limit.
+    timeout-minutes: 15
+    strategy:
+      # Let both versions finish, so a failure shows whether it affects one or both.
+      fail-fast: false
+      matrix:
+        # The oldest supported version and the current development version.
+        python-version: ["3.11", "3.14"]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install Lumara and development tools
+        run: python -m pip install -e ".[dev]"
+
+      # Keep one command per step. A PowerShell step reports only its last command's exit code,
+      # so a combined step could hide a failure. tests/test_ci_workflow.py enforces this.
+      - name: Lint
+        run: python -m ruff check src tests
+
+      - name: Check formatting
+        run: python -m ruff format --check src tests
+
+      - name: Check types
+        run: python -m mypy src
+
+      - name: Run tests
+        run: python -m pytest -v
+
+      - name: Check architectural boundary isolation
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check-boundary.ps1

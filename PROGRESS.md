@@ -64,3 +64,12 @@ Append-only log of completed tasks, architectural decisions, public interfaces, 
 * **Public Interfaces / Targets Available:**
   * `lumara.__version__`, the only place the version is written. Run the install command again after changing it.
   * Install command: `.venv\Scripts\python.exe -m pip install -e ".[dev]"`
+
+### Issue #2 — Windows Python quality gates in CI
+* **Date:** 2026-12-31
+* **Changes:**
+  * Added the `python-quality` job to `.github/workflows/ci.yml`. It runs lint, format, types, tests, and the boundary check on Windows with Python 3.11 and 3.14.
+  * Updated the GitHub actions to versions that no longer cause the Node.js 20 warning, and removed the job templates for other languages.
+  * Added `tests/test_ci_workflow.py`. It fails when a gate is removed, commented out, moved to another job, or joined with another command, and when the oldest tested Python differs from `requires-python`.
+* **Public Interfaces / Targets Available:**
+  * CI job `python-quality`. To add a gate, give it its own step and add the command to `GATE_COMMANDS` in `tests/test_ci_workflow.py`.
