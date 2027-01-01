@@ -361,6 +361,7 @@ lumara/
 │       │   ├── packs.py              # Industry pack validation & install
 │       │   ├── permissions.py        # Roles & record visibility
 │       │   ├── settings.py           # Settings for one computer & their allowed values
+│       │   ├── records.py            # ID, times & version of stored records, storage errors
 │       │   └── reports.py            # Totals, trends & safe CSV rows
 │       ├── adapters/                 # Implementations of engine ports
 │       │   ├── database/             # SQLAlchemy Core tables, repositories & migrations
@@ -381,6 +382,7 @@ lumara/
     ├── test_architecture_guardrails.py  # AST checks: layers, function & module size
     ├── contracts/                       # One test suite run against every database adapter
     ├── fixtures/                        # Made-up customers, PDFs & mail messages
+    ├── fakes.py                         # Fixed clock & other stand-ins for the outside world
     └── test_*.py                        # Deterministic unit & headless Tk smoke tests
 ```
 

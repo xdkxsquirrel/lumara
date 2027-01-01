@@ -8,7 +8,7 @@ Append-only log of completed tasks, architectural decisions, public interfaces, 
 
 ## Architecture Overview
 
-* **Status:** Milestone 1 (Project Scaffold) and Milestone 2 (Paths, Settings & Logs) are built. No product features exist yet.
+* **Status:** Milestone 1 (Project Scaffold) and Milestone 2 (Paths, Settings & Logs) are built. Milestone 3 (Local Database) is in progress. No product features exist yet.
 * **Core Domain (`src/lumara/engine`):** Customer, case, document, questionnaire, and notification rules plus the `Protocol` ports they depend on. No GUI, SQL, network, or PDF imports.
 * **Adapters (`src/lumara/adapters`):** Implementations of engine ports: database, file vault, mail, SMS, PDF, and credential storage.
 * **Desktop UI (`src/lumara/ui`):** Tkinter / `ttk` views that call engine services through a background worker.
@@ -166,3 +166,16 @@ Append-only log of completed tasks, architectural decisions, public interfaces, 
 * **Public Interfaces / Targets Available:**
   * `lumara.app.start_runtime(context) -> Runtime` with `paths` and `loaded`, `lumara.app.main(argv, context)`, `lumara.app.EXIT_FAILURE`
   * Call `stop_logging()` only after a normal finish, never in a `finally` block. Otherwise an unexpected error is not recorded.
+
+### Issue #23 — Stored records, the storage port, and the clock
+* **Date:** 2026-12-31
+* **Changes:**
+  * Added `src/lumara/engine/records.py`. `Stored` adds an ID, two UTC times, and a version to a plain business record.
+  * Added the ports `Storage`, `ReadTransaction`, `WriteTransaction`, and `Clock`. No database implements `Storage` yet.
+  * Added `tests/test_records.py`. It also runs Mypy on planted code and checks that a save inside a read is refused.
+  * Added ADR-0001 with the reasons for this design.
+* **Public Interfaces / Targets Available:**
+  * `Stored`, `StorageError`, `RecordNotFoundError`, `StaleRecordError` in `lumara.engine.records`
+  * `Storage.read()` and `Storage.write()`, with `get(kind, record_id)`, `add(value)`, and `save(record)`, in `lumara.engine.ports.storage`
+  * `Clock` in `lumara.engine.ports.clock`, implemented by `SystemClock` in `lumara.adapters.runtime.system_clock` and by `FixedClock` in `tests/fakes.py`
+  * To change a record, save `dataclasses.replace(record, value=new_value)`.
