@@ -251,3 +251,13 @@ Append-only log of completed tasks, architectural decisions, public interfaces, 
   * `lumara.engine.settings.Theme`, `AppSettings.theme`
   * `lumara.ui.palettes`: `Palette`, `PALETTES`
   * Take every color from a `Palette`. Use `link` for blue text, because `accent` is too faint for text. A new color needs an entry in `CONTRAST_RULES`.
+
+### Issue #36 — Background jobs
+* **Date:** 2027-01-01
+* **Changes:**
+  * Added `src/lumara/ui/worker.py`. Two background threads do slow work, and every handler runs on the window's thread. ADR-0003 has the reasons and measurements.
+  * Each job ends with exactly one call of `on_done`, `on_error`, or `on_cancelled`. A failed job is in the log without its label.
+  * Added `tests/test_worker.py`, which needs no window. One test starts a real program with a stuck job and checks that it ends.
+* **Public Interfaces / Targets Available:**
+  * `lumara.ui.worker`: `WorkerController(scheduler)` with `submit_job(label, work, handlers)`, `jobs`, `add_listener(callback)`, and `close()`, and also `Job`, `JobControl`, `JobHandlers`, `JobCancelled`, `Progress`, `Scheduler`
+  * Work gets a `JobControl`. It calls `check_cancelled()` between two steps and `report(done, total)` for progress. It never touches a widget, and it writes files through a temporary file.

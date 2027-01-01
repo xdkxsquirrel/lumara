@@ -297,7 +297,7 @@ flowchart TB
     subgraph UI_LAYER["src/lumara/ui/ (Thin Tkinter Presentation Layer)"]
         SHELL["Main Window, Sidebar & Search"]
         VIEWS["Customer, Case, Document & Questionnaire Views"]
-        WORKER["WorkerController (ThreadPool + Queue + root.after)"]
+        WORKER["WorkerController (Threads + Queue + root.after)"]
     end
 
     subgraph ENGINE["src/lumara/engine/ (Pure Python Domain Core - ZERO GUI, SQL, or Network Imports)"]
@@ -374,7 +374,7 @@ lumara/
 │       ├── packs/                    # Bundled General & Tax Practice pack data
 │       └── ui/                       # Thin Tkinter / ttk presentation layer
 │           ├── theme.py              # Light & dark palettes, ttk styles
-│           ├── worker.py             # Thread pool + Queue + root.after + cancel
+│           ├── worker.py             # Background threads + Queue + root.after + cancel
 │           ├── main_window.py        # Sidebar, search & record tabs
 │           ├── widgets/              # Shared tables, forms, dialogs & drop targets
 │           └── views/                # One package per screen
