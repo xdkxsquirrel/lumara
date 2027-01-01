@@ -311,3 +311,16 @@ Append-only log of completed tasks, architectural decisions, public interfaces, 
   * `lumara.ui.sidebar.Area(key, title, build)`. List only areas that work.
   * `lumara.ui.status_bar`: `StatusBar.show(message, kind)` and `MessageKind` with `INFO`, `SUCCESS`, `WARNING`, and `ERROR`
   * `lumara.ui.texts.shorten(text, letters)`
+
+### Issue #41 — Home and Settings
+* **Date:** 2027-01-01
+* **Changes:**
+  * Added `src/lumara/engine/settings_editor.py`. A new theme is saved without changing what another window or a text editor has changed in the meantime.
+  * Added `src/lumara/ui/views/` with the areas Home and Settings. A theme is saved first and then applied at once. After a failed save, nothing changes, and the status bar says why.
+  * `SettingsStore.load` sets a damaged `settings.json` aside, also while Lumara runs. `change_theme` therefore returns the problems that it found, and the status bar shows them.
+  * Added the styles `Title.TLabel` and `Muted.TLabel`, and `MemorySettings` in `tests/fakes.py`.
+  * Added `tests/test_settings_editor.py` and `tests/test_basic_views.py`.
+* **Public Interfaces / Targets Available:**
+  * `lumara.engine.settings_editor.SettingsEditor(store, settings)` with `settings` and `change_theme(theme)`, which returns `LoadedSettings`
+  * `lumara.ui.views.home.HomeView(parent)`
+  * `lumara.ui.views.settings.SettingsView(parent, editor, on_theme, status)`. Pass `ThemeManager.apply` as `on_theme`, and `MainWindow.status` as `status`.
