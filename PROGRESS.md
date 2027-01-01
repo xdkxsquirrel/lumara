@@ -8,7 +8,7 @@ Append-only log of completed tasks, architectural decisions, public interfaces, 
 
 ## Architecture Overview
 
-* **Status:** Milestone 1 in progress. The installable package and its empty layers exist. No product features exist yet.
+* **Status:** Milestone 1 (Project Scaffold) is built. The installable package, its empty layers, the guardrail tests, and Windows CI exist. No product features exist yet.
 * **Core Domain (`src/lumara/engine`):** Customer, case, document, questionnaire, and notification rules plus the `Protocol` ports they depend on. No GUI, SQL, network, or PDF imports.
 * **Adapters (`src/lumara/adapters`):** Implementations of engine ports: database, file vault, mail, SMS, PDF, and credential storage.
 * **Desktop UI (`src/lumara/ui`):** Tkinter / `ttk` views that call engine services through a background worker.
@@ -103,3 +103,12 @@ Append-only log of completed tasks, architectural decisions, public interfaces, 
   * `layer_checks.LAYER_RULES`. A new folder or file directly under `src/lumara/` needs an entry, or the tests fail.
   * `layer_checks.ENGINE_ALLOWED_THIRD_PARTY`. An outside package in the engine needs an entry and a reason.
   * `layer_checks.find_layer_violations(package_root) -> list[str]` and `shape_checks.load_package(package_root)`
+
+### Issue #6 — Planted violations for Ruff, Mypy, and the boundary script
+* **Date:** 2026-12-31
+* **Changes:**
+  * Added `tests/test_quality_gates.py`. It breaks each selected Ruff rule, three Mypy rules, and each boundary pattern on purpose, and checks that the tool reports it.
+  * Complexity, parameter, and branch limits are tested at the limit and one over.
+  * Fixed `scripts/check-boundary.ps1`, which stopped with an error on empty and one-line files.
+* **Public Interfaces / Targets Available:**
+  * `RUFF_SAMPLES` and `BOUNDARY_SAMPLES` in `tests/test_quality_gates.py`. A new Ruff rule or boundary pattern needs a sample there, or the tests fail.
