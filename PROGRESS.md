@@ -217,3 +217,14 @@ Append-only log of completed tasks, architectural decisions, public interfaces, 
   * `Access.RECORDS` (default), `Access.UPGRADE`, and `Access.LOOK` in `lumara.adapters.database.connection`
   * `find_schema_differences(metadata, upgrades)` in `tests/database_checks.py`
   * To change a table, add an `Upgrade` at the end of `UPGRADES` and the same change in `tables.py`. A test fails when only one of them is done. Never change a released upgrade.
+
+### Issue #27 — Saving and loading records
+* **Date:** 2027-01-01
+* **Changes:**
+  * Added `src/lumara/adapters/database/storage.py`, the first implementation of the `Storage` port.
+  * Saving a version that someone else has already replaced raises `StaleRecordError`, and the first change stays.
+  * Added `tests/contracts/test_storage_contract.py`. It uses only the `Storage` port, and runs on every database in `DATABASES` of `tests/storage_samples.py`.
+  * Added `tests/test_database_storage.py`. Several threads save the same record at the same moment, and exactly one of them succeeds.
+* **Public Interfaces / Targets Available:**
+  * `SqlStorage(database, tables, clock)` with `read()`, `write()`, and `close()` in `lumara.adapters.database.storage`. The tables must already exist.
+  * After a save, go on with the record that `save` returns. The old one counts as outdated, also in the same block.

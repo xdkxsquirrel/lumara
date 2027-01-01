@@ -1,0 +1,78 @@
+"""Made-up records, and each database that the storage contract is checked on."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterator
+from contextlib import AbstractContextManager, closing, contextmanager
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+from uuid import UUID
+
+from sqlalchemy import Column, ForeignKey, Integer, MetaData, Text
+
+from lumara.adapters.database.columns import UtcTimestamp, UuidText, record_table
+from lumara.adapters.database.connection import Database
+from lumara.adapters.database.storage import SqlStorage
+from lumara.adapters.database.tables import NAMING_RULE
+from lumara.engine.ports.clock import Clock
+from lumara.engine.ports.storage import Storage
+
+
+@dataclass(frozen=True)
+class Person:
+    """Someone with optional details."""
+
+    name: str
+    phone: str | None = None
+    visits: int = 0
+    last_visit: datetime | None = None
+
+
+@dataclass(frozen=True)
+class Note:
+    """A text about a person."""
+
+    person_id: UUID
+    body: str
+
+
+TABLES = MetaData(naming_convention=NAMING_RULE)
+RECORD_TABLES = {
+    Person: record_table(
+        "person",
+        TABLES,
+        Column("name", Text, nullable=False),
+        Column("phone", Text),
+        Column("visits", Integer, nullable=False),
+        Column("last_visit", UtcTimestamp),
+    ),
+    Note: record_table(
+        "note",
+        TABLES,
+        Column("person_id", UuidText, ForeignKey("person.id"), nullable=False),
+        Column("body", Text, nullable=False),
+    ),
+}
+
+# Opens the same database again with each call, as another Lumara window does.
+OpenWindow = Callable[[], AbstractContextManager[Storage]]
+
+
+def create_sqlite(folder: Path, clock: Clock) -> OpenWindow:
+    """Create an empty SQLite database in a folder."""
+    path = folder / "lumara.db"
+    with closing(Database(path)) as database, database.write() as connection:
+        TABLES.create_all(connection)
+
+    @contextmanager
+    def open_window() -> Iterator[Storage]:
+        """Open the database, and close it after the block."""
+        with closing(SqlStorage(Database(path), RECORD_TABLES, clock)) as storage:
+            yield storage
+
+    return open_window
+
+
+# Every database that Lumara supports. Milestone 75 adds PostgreSQL here.
+DATABASES: dict[str, Callable[[Path, Clock], OpenWindow]] = {"sqlite": create_sqlite}
