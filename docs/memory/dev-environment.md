@@ -5,7 +5,7 @@ type: environment
 updated: 2026-12-31
 ---
 
-- **Live data isolation:** Set `LUMARA_DATA_DIR` to a scratch folder (for example `.scratch/dev-data`) for every dev run and test. Never open the real `%LOCALAPPDATA%\Lumara\` data from a test.
+- **Live data isolation:** Set `LUMARA_DATA_DIR` to a scratch folder (for example `.scratch/dev-data`) for every dev run. `tests/conftest.py` does this for every test and every program that a test starts. Never open the real `%LOCALAPPDATA%\Lumara\` data from a test.
 - **No real messages:** Keep Dry-Run mode on in development. Tests use placeholder contacts such as `client@example.com` and fake mail and SMS adapters.
 - **Public repository:** Never commit databases, vault files, generated PDFs, exports, or screenshots that contain customer data.
 - **PowerShell 5.1:** Do not chain commands with `&&`. Run them one at a time and check `$LASTEXITCODE -eq 0`.
