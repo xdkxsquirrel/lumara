@@ -25,10 +25,12 @@ class Picture:
 
     Attributes:
         width: The number of pixels in a row.
+        height: The number of rows.
         pixels: All pixels, row by row, as 0xRRGGBB.
     """
 
     width: int
+    height: int
     pixels: tuple[int, ...]
 
 
@@ -38,6 +40,9 @@ def show_unseen(root: tk.Tk) -> None:
     Tk draws only windows that are open. This one is fully transparent and left of the screen.
     """
     root.attributes("-alpha", 0)
+    root.update_idletasks()
+    # Tk cuts a window off at the size of the screen, and the one on GitHub is small.
+    root.maxsize(root.winfo_reqwidth(), root.winfo_reqheight())
     root.geometry("+-4000+0")
     root.deiconify()
     root.update()
@@ -65,14 +70,21 @@ def take_picture(root: tk.Tk) -> Picture:
     graphics.DeleteObject(bitmap)
     graphics.DeleteDC(memory)
     user.ReleaseDC(None, screen)
-    return Picture(width, tuple(pixel & _COLOR_BITS for pixel in buffer))
+    return Picture(width, height, tuple(pixel & _COLOR_BITS for pixel in buffer))
 
 
 def find_same_colors(widget: tk.Misc, first: Picture, second: Picture) -> Counter[str]:
-    """Return the colors of a widget that did not change between two pictures, with their number."""
+    """Return the colors of a widget that did not change between two pictures, with their number.
+
+    Fails when the widget is not completely in the pictures, because nothing could be said about
+    the rest of it.
+    """
     root = widget.winfo_toplevel()
     left = widget.winfo_rootx() - root.winfo_rootx()
     top = widget.winfo_rooty() - root.winfo_rooty()
+    for picture in (first, second):
+        assert 0 <= left <= picture.width - widget.winfo_width(), f"{widget} is cut off"
+        assert 0 <= top <= picture.height - widget.winfo_height(), f"{widget} is cut off"
     same: Counter[str] = Counter()
     for y in range(top, top + widget.winfo_height()):
         for index in range(y * first.width + left, y * first.width + left + widget.winfo_width()):

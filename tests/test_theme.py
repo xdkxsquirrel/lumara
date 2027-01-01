@@ -184,12 +184,29 @@ def test_no_color_of_the_base_theme_is_left(tk_root: tk.Tk, themes: ThemeManager
     assert find_unchanged(tk_root, themes, fill_window(tk_root)) == {}
 
 
-def test_check_finds_a_forgotten_color(tk_root: tk.Tk, themes: ThemeManager) -> None:
-    """One thin line that stays beige is enough to fail the test above."""
+@pytest.mark.parametrize("name", ["Button", "Entry pressed", "Treeview disabled"])
+def test_check_finds_a_forgotten_color(name: str, tk_root: tk.Tk, themes: ThemeManager) -> None:
+    """One thin line that stays beige is enough, also at the edges of a window on a small screen."""
+    tk_root.maxsize(400, 300)
     widgets = fill_window(tk_root)
     line = tk.Frame(tk_root, background="#dcdad5", height=1)
-    line.place(in_=widgets["Entry focus"], x=0, y=5, width=20)
-    assert find_unchanged(tk_root, themes, widgets) == {"Entry focus": {"#dcdad5": 20}}
+    line.place(in_=widgets[name], x=0, y=5, width=20)
+    assert find_unchanged(tk_root, themes, widgets) == {name: {"#dcdad5": 20}}
+
+
+def test_check_refuses_a_widget_outside_the_picture(tk_root: tk.Tk) -> None:
+    """It would otherwise say that all is well without having seen the widget."""
+    inside = ttk.Label(tk_root, text="Text")
+    inside.pack()
+    show_unseen(tk_root)
+    picture = take_picture(tk_root)
+    find_same_colors(inside, picture, picture)
+    for x, y in ((picture.width - 5, 0), (0, picture.height - 5), (-5, 0), (0, -5)):
+        outside = ttk.Label(tk_root, text="Text")
+        outside.place(x=x, y=y)
+        tk_root.update()
+        with pytest.raises(AssertionError, match="cut off"):
+            find_same_colors(outside, picture, picture)
 
 
 # --- Classic widgets -----------------------------------------------------------------------
