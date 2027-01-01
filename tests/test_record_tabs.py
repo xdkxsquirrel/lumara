@@ -356,6 +356,8 @@ def test_focus_after_a_refusal(desk: Desk) -> None:
     def ask_in_a_dialog() -> bool:
         """Ask like a real page, and get a no."""
         dialog = tk.Toplevel(desk.root)
+        # Like every real dialog. Windows then returns the focus to the main window.
+        dialog.transient(desk.root)
         button = ttk.Button(dialog, text="Keep open")
         button.pack()
         dialog.update()
@@ -497,6 +499,9 @@ def test_many_tabs(points: int, desk: Desk, themes: ThemeManager) -> None:
         tabs = find_tabs(desk)
         assert len(tabs) == 31
         assert max(tabs.values()) < desk.button.winfo_x()
+        # Newer versions of Tk also take "3p", so the line above cannot find this mistake there.
+        margins = ttk.Style(desk.root).lookup("Records.TNotebook", "tabmargins")
+        assert all(str(margin).isdigit() for margin in margins)
     assert desk.button.winfo_x() + desk.button.winfo_width() == WINDOW_WIDTH
 
 

@@ -310,7 +310,9 @@ class RecordTabs(ttk.Frame):
         # A change of a style also reports a new theme, so this would otherwise never end.
         if reserved != self._reserved:
             self._reserved = reserved
-            space = (_SIDE_SPACE, _TOP_SPACE, reserved[1], 0)
+            # Tk 8.6.12 ignores all four if one of them is not a whole number.
+            side, top = self.winfo_pixels(_SIDE_SPACE), self.winfo_pixels(_TOP_SPACE)
+            space = (side, top, reserved[1], 0)
             ttk.Style(self).configure(_STYLE, tabmargins=space)
 
     def _ask(self, *words: object) -> str:
