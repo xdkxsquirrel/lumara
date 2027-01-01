@@ -19,7 +19,7 @@ Lumara works for any business that serves customers case by case. Tax offices ar
 
 > **Important Philosophy:** Lumara **never lets work go quiet, and never claims more than it knows.** An open case cannot be saved without a next action date. A message is marked `Accepted` when the mail or SMS provider takes it, because that is not proof the customer received it.
 
-> **Project status:** Specification stage. This README describes the product being built. No application code exists yet. See the [Implementation Roadmap](#implementation-roadmap) and [`MILESTONES.md`](MILESTONES.md).
+> **Project status:** Early development. This README describes the product being built. The package scaffold exists, and no product features exist yet. See the [Implementation Roadmap](#implementation-roadmap) and [`MILESTONES.md`](MILESTONES.md).
 
 ---
 
