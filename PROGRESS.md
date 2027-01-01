@@ -261,3 +261,16 @@ Append-only log of completed tasks, architectural decisions, public interfaces, 
 * **Public Interfaces / Targets Available:**
   * `lumara.ui.worker`: `WorkerController(scheduler)` with `submit_job(label, work, handlers)`, `jobs`, `add_listener(callback)`, and `close()`, and also `Job`, `JobControl`, `JobHandlers`, `JobCancelled`, `Progress`, `Scheduler`
   * Work gets a `JobControl`. It calls `check_cancelled()` between two steps and `report(done, total)` for progress. It never touches a widget, and it writes files through a temporary file.
+
+### Issue #37 — Theme on real windows
+* **Date:** 2027-01-01
+* **Changes:**
+  * Added `src/lumara/ui/theme.py`. `ThemeManager` changes the colors of all open and later widgets, and the title bars, at any time.
+  * Added `src/lumara/ui/styles.py` with the colors and sizes of every `ttk` style and classic widget. Sizes follow the screen scale, and the height of list rows follows the font.
+  * Added `src/lumara/adapters/runtime/display.py` for sharp text and dark title bars.
+  * Added the `tk_root` fixture, `tests/window_pixels.py`, and `tests/color_checks.py`. `tests/test_theme.py` draws every widget in every state and compares pictures of both themes.
+* **Public Interfaces / Targets Available:**
+  * `lumara.ui.theme.ThemeManager(root, paint_title_bar)` with `apply(theme)` and `palette`
+  * `lumara.ui.styles`: the style `Accent.TButton` for the main button of a screen, and `mix(color, other, share)`
+  * `lumara.adapters.runtime.display`: `use_full_resolution()` before the first window, and `paint_title_bar(window_id, dark)`
+  * New windows need no call. They get their colors and title bar by themselves.

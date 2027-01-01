@@ -17,7 +17,11 @@ updated: 2027-01-01
 - **Files edited in Notepad:** Read them as `utf-8-sig`. Notepad can add a marker at the start, and plain `utf-8` then makes valid JSON look damaged.
 - **CI on Windows:** Put one command in each workflow step. A PowerShell step reports only its last command's exit code, so an earlier failure in the same step is hidden.
 - **Console encoding:** Use `python -X utf8` when a script prints non-ASCII text to a Windows console.
-- **Tkinter tests:** Create one hidden root per test and destroy it afterwards. Keep logic in presenters so most tests need no window.
+- **Tkinter tests:** Use the `tk_root` fixture. It gives a hidden window at the full screen resolution and cleans up after the test. Keep logic in presenters so most tests need no window.
+- **Tkinter colors:** A theme that `theme_create` makes from `clam` gets its shapes but not its settings. Every color that is missing becomes a beige that is built into Tk, and `lookup` only returns an empty text. Set all colors in `ui/styles.py`. `tests/test_theme.py` compares pictures of both themes to find a missing one.
+- **Pictures of a window:** Without `use_full_resolution()`, Windows blurs a window on a screen with 125% scaling. A test that reads pixels then misses thin lines.
+- **Theme changes:** Tk does not send `<<ThemeChanged>>` to a widget that was never shown, such as a page in a tab that nobody has opened. A widget that draws with its own colors must also draw after `<Map>`.
+- **Window numbers:** The number from `wm_frame()` changes when a window becomes a dialog or gets a fixed size, and Windows then forgets its dark title bar. Ask for the number each time, and never store it.
 - **Work in the background:** Use `WorkerController` in `ui/worker.py`, never `ThreadPoolExecutor`. Python waits for the threads of an executor, so a stuck job would keep Lumara running after its window has closed. Do not raise `MAX_THREADS` without measuring: four jobs that calculated in Python froze a window for up to 0.6 seconds.
 - **SQLite location:** WAL mode does not work on network drives. Keep the database on a local disk until the remote database milestones.
 - **SQLite transactions:** Use `Database` in `adapters/database/connection.py`, never `create_engine` or `sqlite3.connect` directly. With the default settings, tables from a failed transaction stay behind. With a plain `BEGIN`, a read followed by a write fails at once when another window has saved in between.
