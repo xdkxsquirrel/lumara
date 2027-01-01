@@ -351,6 +351,7 @@ def test_text_is_readable_in_every_state(
     names += ["TNotebook.Tab", "Treeview", "Treeview.Heading"]
     names += ["Area.TButton", "Selected.Area.TButton"]
     names += ["Info.TLabel", "Success.TLabel", "Warning.TLabel", "Error.TLabel"]
+    names += ["Title.TLabel", "Muted.TLabel"]
     for name in names:
         for state in ((), ("active",), ("pressed", "active"), ("focus",), ("selected",)):
             text = style.lookup(name, "foreground", state)

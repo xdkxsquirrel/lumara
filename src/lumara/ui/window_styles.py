@@ -1,4 +1,7 @@
-"""The styles of the sidebar and the status bar. All other styles are in `styles.py`."""
+"""The styles of the sidebar, the status bar, and titles.
+
+`styles.py` has the styles of the normal widgets.
+"""
 
 from __future__ import annotations
 
@@ -11,10 +14,12 @@ _PRESSED_SHARE = 0.18
 _SELECTED_SHARE = 0.14
 # The same as the other lines in `styles.py`.
 _LINE_SHARE = 0.16
+# Clearly larger than normal text, and still small enough for a long name in a small window.
+_TITLE_SCALE = 1.6
 
 
 def window_styles(palette: Palette, sizes: Sizes, bold_font: tuple[str, int, str]) -> StyleSettings:
-    """Return the settings of the styles that only the main window uses.
+    """Return the settings of the styles that have a name of their own.
 
     Args:
         palette: The colors of the theme.
@@ -35,6 +40,10 @@ def window_styles(palette: Palette, sizes: Sizes, bold_font: tuple[str, int, str
         ),
     }
     styles["Selected.Area.TButton"]["configure"]["font"] = bold_font
+    family, size, weight = bold_font
+    title_font = (family, round(size * _TITLE_SCALE), weight)
+    styles["Title.TLabel"] = {"configure": {"font": title_font}}
+    styles["Muted.TLabel"] = {"configure": {"foreground": palette.muted_text}}
     words = {
         "Info": palette.link,
         "Success": palette.success,
