@@ -73,3 +73,13 @@ Append-only log of completed tasks, architectural decisions, public interfaces, 
   * Added `tests/test_ci_workflow.py`. It fails when a gate is removed, commented out, moved to another job, or joined with another command, and when the oldest tested Python differs from `requires-python`.
 * **Public Interfaces / Targets Available:**
   * CI job `python-quality`. To add a gate, give it its own step and add the command to `GATE_COMMANDS` in `tests/test_ci_workflow.py`.
+
+### Issue #3 — `python -m lumara` entry point
+* **Date:** 2026-12-31
+* **Changes:**
+  * Added `src/lumara/app.py`, the composition root, with the `--version` option. Starting without options prints the help text until Milestone 4 adds the window.
+  * Added `src/lumara/__main__.py`, which passes the exit code from `main` to the system.
+  * Added `tests/test_app_cli.py`: version, help, unknown option, exit code, and a launch from another folder.
+* **Public Interfaces / Targets Available:**
+  * `lumara.app.main(argv) -> int`, `lumara.app.build_parser()`, `lumara.app.EXIT_OK`
+  * `.venv\Scripts\python.exe -m lumara --version`
