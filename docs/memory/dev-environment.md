@@ -22,6 +22,8 @@ updated: 2027-01-01
 - **SQLite transactions:** Use `Database` in `adapters/database/connection.py`, never `create_engine` or `sqlite3.connect` directly. With the default settings, tables from a failed transaction stay behind. With a plain `BEGIN`, a read followed by a write fails at once when another window has saved in between.
 - **SQLite on a full disk:** SQLite undoes the whole transaction by itself. Code that handles the error and goes on would save its later changes without the earlier ones, and get no error. `Database` refuses everything after that point.
 - **SQLite start:** `PRAGMA journal_mode = WAL` can fail at once while another window uses a new file, even with a busy timeout. In a test, 3 of 48 windows that opened a new file together failed. Repeat it for a few seconds.
+- **SQLite column types:** Use only the types in `adapters/database/columns.py`, `Text`, and `Integer`. On SQLite, SQLAlchemy's `DateTime(timezone=True)` drops the time zone, `Uuid` leaves out the hyphens, and a strict table refuses most other types.
+- **Times in an upgrade step:** SQLite's `CURRENT_TIMESTAMP` writes `2026-07-01 18:00:00`, which Lumara refuses to read because it sorts wrongly among its own times. Save a time through `UtcTimestamp`.
 - **SQLite error messages:** SQLAlchemy repeats the saved values in its errors unless `hide_parameters=True` is set.
 - **SQLite copies:** Copying only `lumara.db` while Lumara is open loses data, because the newest changes are still in `lumara.db-wal`. Use SQLite's own backup function.
 
