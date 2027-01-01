@@ -303,7 +303,7 @@ flowchart TB
     subgraph ENGINE["src/lumara/engine/ (Pure Python Domain Core - ZERO GUI, SQL, or Network Imports)"]
         SERV["Services: Customers, Cases, Documents, Questionnaires, Messages, Reports"]
         RULES["Rules: Pipelines, Deadlines, Permissions, Automation, Packs"]
-        PORTS["Ports: Repositories, FileStore, MailSender, MailReader, SmsSender, PdfForms, SecretStore, Clock"]
+        PORTS["Ports: Storage, FileStore, MailSender, MailReader, SmsSender, PdfForms, SecretStore, Clock"]
     end
 
     subgraph ADAPTERS["src/lumara/adapters/ (Replaceable Connections)"]
@@ -364,7 +364,7 @@ lumara/
 │       │   ├── records.py            # ID, times & version of stored records, storage errors
 │       │   └── reports.py            # Totals, trends & safe CSV rows
 │       ├── adapters/                 # Implementations of engine ports
-│       │   ├── database/             # SQLAlchemy Core tables, repositories & migrations
+│       │   ├── database/             # SQLAlchemy Core connection, tables, storage & upgrades
 │       │   ├── runtime/              # Data folders, settings file & logs
 │       │   ├── files/                # Encrypted local vault
 │       │   ├── mail/                 # SMTP, IMAP & Dry-Run mail
@@ -434,7 +434,7 @@ Lumara starts with one local SQLite database (`lumara.db`, `WAL` journal mode) a
 
 | Rule From Day One | Why It Matters Later |
 |---|---|
-| **Repository ports** | Services never see SQL. A PostgreSQL adapter can replace the SQLite adapter. |
+| **Storage port** | Services never see SQL. A PostgreSQL adapter can replace the SQLite adapter. |
 | **SQLAlchemy Core tables** | One table definition and query style serves both databases. |
 | **UUID keys** | Records created on different PCs never share an ID. |
 | **UTC timestamps** | Staff in different time zones see the same order of events. |
