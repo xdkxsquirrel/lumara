@@ -1,0 +1,77 @@
+[build-system]
+# 64 is the first setuptools release that supports editable installs from pyproject.toml alone.
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lumara"
+dynamic = ["version"]
+description = "Customer and document management for client-service teams in one standalone Windows program."
+readme = "README.md"
+requires-python = ">=3.11"
+# Each milestone adds the runtime libraries it needs.
+dependencies = []
+
+[project.optional-dependencies]
+# Lower bounds are the versions this configuration was tested with. Upper bounds stop a new
+# formatter or checker release from failing CI without a code change.
+dev = [
+    "pytest>=9.2,<10",
+    "ruff>=0.17.8,<0.18",
+    "mypy>=2.5,<3",
+]
+
+[tool.setuptools.dynamic]
+# The version is written only in src/lumara/__init__.py.
+version = { attr = "lumara.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+# 100 columns fits two files side by side and leaves room for type annotations.
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E",
+    "W",
+    "F",
+    "I",
+    "B",
+    "UP",
+    "SIM",
+    "C901",
+    "PLR0912",
+    "PLR0913",
+    "D",
+]
+# Magic methods and __init__ are described by their class docstring.
+ignore = ["D105", "D107"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.mccabe]
+# AGENTS.md Section 5.4 complexity limit.
+max-complexity = 8
+
+[tool.ruff.lint.pylint]
+# AGENTS.md Section 5.4 parameter limit.
+max-args = 5
+# Same value as the complexity limit, so long if/else chains cannot avoid it.
+max-branches = 8
+
+[tool.mypy]
+# The oldest supported version, so newer-only syntax is reported.
+python_version = "3.11"
+mypy_path = "src"
+strict = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["--strict-markers", "--strict-config"]
+# AGENTS.md Section 5.1 zero-warning gate.
+filterwarnings = ["error"]

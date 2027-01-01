@@ -1,0 +1,4 @@
+# Store text files with LF and let Git choose the working-copy format.
+* text=auto
+# Bash cannot run scripts with CRLF line endings, including on Windows.
+*.sh text eol=lf

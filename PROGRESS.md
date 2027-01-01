@@ -8,7 +8,7 @@ Append-only log of completed tasks, architectural decisions, public interfaces, 
 
 ## Architecture Overview
 
-* **Status:** Specification stage. No application code exists yet. The layout below is the target for Milestone 1.
+* **Status:** Milestone 1 in progress. The installable package and its empty layers exist. No product features exist yet.
 * **Core Domain (`src/lumara/engine`):** Customer, case, document, questionnaire, and notification rules plus the `Protocol` ports they depend on. No GUI, SQL, network, or PDF imports.
 * **Adapters (`src/lumara/adapters`):** Implementations of engine ports: database, file vault, mail, SMS, PDF, and credential storage.
 * **Desktop UI (`src/lumara/ui`):** Tkinter / `ttk` views that call engine services through a background worker.
@@ -53,3 +53,14 @@ Append-only log of completed tasks, architectural decisions, public interfaces, 
   * Wrote `README.md` (product specification) and `MILESTONES.md` (ordered epics).
 * **Public Interfaces / Targets Available:**
   * None yet. Package scaffolding is Milestone 1 (`epic:project-scaffold`).
+
+### Issue #1 — Installable lumara package and Python tool configuration
+* **Date:** 2026-12-31
+* **Changes:**
+  * Added `pyproject.toml` with the `dev` extra and the Ruff, Mypy, and Pytest settings. Any warning during a test run fails the run.
+  * Added the `lumara` package with empty `engine`, `adapters`, and `ui` layers. Each docstring states what the layer may contain.
+  * Added `.gitattributes` so Bash scripts keep LF line endings on Windows.
+  * Added `tests/test_package_bootstrap.py`: version format, installed version against source version, and layer imports.
+* **Public Interfaces / Targets Available:**
+  * `lumara.__version__`, the only place the version is written. Run the install command again after changing it.
+  * Install command: `.venv\Scripts\python.exe -m pip install -e ".[dev]"`

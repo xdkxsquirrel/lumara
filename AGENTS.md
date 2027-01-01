@@ -2,7 +2,7 @@
 
 This file is the single source of truth governing all AI coding agents (Antigravity, Claude Code, Codex, Cursor, and sub-agents) operating in this repository. Follow every rule strictly.
 
-> **Product context:** `README.md` is the product specification and `MILESTONES.md` is the ordered list of epics. Until Milestone 1 merges there is no `pyproject.toml` or `src/`, so the Python commands in Section 2 are the agreed targets for that milestone and cannot run yet.
+> **Product context:** `README.md` is the product specification and `MILESTONES.md` is the ordered list of epics. The PyInstaller build and `.exe` smoke test commands in Section 2 start working in Milestone 5.
 
 ---
 
