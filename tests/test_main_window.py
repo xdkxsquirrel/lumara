@@ -267,6 +267,8 @@ def test_window_fits_on_every_screen(
     """It is in the middle, and covers neither the taskbar nor its own title bar."""
     width, height = screen
     set_scale(scale)
+    # Tk rounds the scale, and how much depends on the real screen. Calculate with the result.
+    scale = tk_root.winfo_fpixels("1i") / 96
     places: list[str] = []
     monkeypatch.setattr(tk_root, "winfo_screenwidth", lambda: width)
     monkeypatch.setattr(tk_root, "winfo_screenheight", lambda: height)
@@ -279,11 +281,12 @@ def test_window_fits_on_every_screen(
     # The sizes of Windows 11 at 100%.
     taskbar, title_bar = 48 * scale, 31 * scale
     assert abs(2 * int(left) + window_width - width) <= 1
-    assert abs(2 * int(top) + window_height + title_bar - height) <= 2 * scale
+    # The window plans one pixel more for the title bar, at 100%. The rest is rounding.
+    assert abs(2 * int(top) + window_height + title_bar - height) <= scale + 2.5
     assert int(left) >= taskbar - 1
     assert int(top) >= taskbar - 1
-    # Tk rounds the scale, so a large size can be two pixels away from the exact one.
-    assert window_width == pytest.approx(min(1100 * scale, width - 2 * taskbar), abs=2)
+    # Each size and each margin is rounded to a whole pixel.
+    assert window_width == pytest.approx(min(1100 * scale, width - 2 * taskbar), abs=1.5)
     free_height = height - 2 * taskbar - 32 * scale
     assert window_height == pytest.approx(min(720 * scale, free_height), abs=2)
     smallest_width, smallest_height = tk_root.minsize()
