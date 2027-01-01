@@ -11,9 +11,8 @@ import pytest
 
 import lumara
 from lumara import app
-
-# Starting Python takes well under a second. This leaves room for a busy CI machine.
-LAUNCH_TIMEOUT_SECONDS = 30
+from lumara.ui.main_window import MainWindow
+from real_starts import LAUNCH_TIMEOUT_SECONDS
 
 
 @pytest.fixture(autouse=True)
@@ -30,9 +29,27 @@ def test_version_option_prints_name_and_version(capsys: pytest.CaptureFixture[st
     assert captured.err == ""
 
 
-def test_no_arguments_prints_help(capsys: pytest.CaptureFixture[str]) -> None:
-    """Starting without options shows the help text and succeeds."""
-    assert app.main([]) == app.EXIT_OK
+def test_no_arguments_opens_the_window(
+    hidden_desktop: None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Starting without options prints nothing, and succeeds after the window was closed."""
+    windows: list[MainWindow] = []
+
+    def close(window: MainWindow) -> None:
+        """Remember the window, and close it like the user does."""
+        windows.append(window)
+        assert window.close()
+
+    assert app.main([], on_ready=close) == app.EXIT_OK
+    assert len(windows) == 1
+    assert capsys.readouterr() == ("", "")
+
+
+def test_help_option_describes_the_options(capsys: pytest.CaptureFixture[str]) -> None:
+    """`--help` shows every option and succeeds."""
+    with pytest.raises(SystemExit) as raised:
+        app.main(["--help"])
+    assert raised.value.code == 0
     captured = capsys.readouterr()
     assert captured.out.startswith("usage: lumara ")
     assert "--version" in captured.out

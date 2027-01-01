@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import logging
-import os
 import re
 import sqlite3
 import subprocess
 import sys
 import time
+import tkinter as tk
 from collections.abc import Callable, Iterator
 from contextlib import closing
 from pathlib import Path
@@ -24,11 +24,19 @@ from lumara.adapters.database.upgrades import Upgrade, upgrade_database
 from lumara.adapters.runtime.log_files import stop_logging
 from lumara.adapters.runtime.paths import DATA_DIR_VARIABLE, DataMode, RunContext, resolve_paths
 from lumara.engine.settings import LogLevel
+from real_starts import (
+    HIDDEN_START,
+    LAUNCH_TIMEOUT_SECONDS,
+    close_window,
+    environment_for,
+    run_script,
+)
 from storage_samples import RECORD_TABLES, TABLES, Person
 
+# Every normal start opens a window.
+pytestmark = pytest.mark.usefixtures("hidden_desktop")
+
 PRIVATE = "Jane Example"
-# Starting Python takes well under a second. This leaves room for a busy CI machine.
-LAUNCH_TIMEOUT_SECONDS = 30
 
 
 @pytest.fixture(autouse=True)
@@ -62,6 +70,11 @@ def pretend_installation(root: Path, mode: DataMode) -> tuple[RunContext, Path]:
     frozen = mode is not DataMode.SOURCE
     bundle = root / "bundle" if frozen else None
     return RunContext(frozen, program / "Lumara.exe", bundle, repository, environment), data_dir
+
+
+def start(context: RunContext) -> int:
+    """Start Lumara, close its window at once, and return the exit code."""
+    return app.main([], context, close_window)
 
 
 def files_in(folder: Path) -> set[Path]:
@@ -109,7 +122,7 @@ def test_first_start_creates_the_log_and_the_database(
     """Each kind of run uses its own data folder, and leaves the program's files alone."""
     context, data_dir = pretend_installation(tmp_path, mode)
     files, program = files_in(tmp_path), program_files(tmp_path)
-    assert app.main([], context) == app.EXIT_OK
+    assert start(context) == app.EXIT_OK
     assert program_files(tmp_path) == program
     # SQLite deletes its two helper files when the database is closed.
     created = {data_dir / "logs" / "lumara.log", data_dir / "lumara.db"}
@@ -120,8 +133,7 @@ def test_first_start_creates_the_log_and_the_database(
         "INFO lumara.app Opened the database with upgrade 0",
     ]
     captured = capsys.readouterr()
-    assert captured.out.startswith("usage: lumara ")
-    assert captured.err == ""
+    assert (captured.out, captured.err) == ("", "")
     assert logging.getLogger("lumara").handlers == []
 
 
@@ -151,10 +163,10 @@ def test_settings_problem_does_not_stop_the_start(
     context, data_dir = pretend_installation(tmp_path, DataMode.INSTALLED)
     data_dir.mkdir(parents=True)
     (data_dir / "settings.json").write_text(content, encoding="utf-8")
-    assert app.main([], context) == app.EXIT_OK
+    assert start(context) == app.EXIT_OK
     captured = capsys.readouterr()
     assert re.fullmatch(rf"{re.escape(field)}: The .+\n", captured.err)
-    assert captured.out.startswith("usage: lumara ")
+    assert captured.out == ""
     assert "WARNING lumara.app Stored settings that were not used: 1" in log_messages(data_dir)
     assert PRIVATE not in captured.err + read_log(data_dir)
 
@@ -185,9 +197,9 @@ def test_later_start_keeps_every_record(
 def test_start_upgrades_an_older_database(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The log says from which version the database came."""
     context, data_dir = pretend_installation(tmp_path, DataMode.INSTALLED)
-    assert app.main([], context) == app.EXIT_OK
+    assert start(context) == app.EXIT_OK
     use_samples(monkeypatch)
-    assert app.main([], context) == app.EXIT_OK
+    assert start(context) == app.EXIT_OK
     assert log_messages(data_dir)[4:] == [
         "INFO lumara.app Upgraded the database from 0 to 1",
         "INFO lumara.app Opened the database with upgrade 1",
@@ -246,17 +258,19 @@ def test_unusable_folder_gives_a_plain_message(
     expected: str,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
+    message_boxes: list[tuple[str, str]],
 ) -> None:
-    """Lumara explains the problem in one line, and changes nothing."""
+    """Lumara explains the problem in one line and in a message box, and changes nothing."""
     context = block(*pretend_installation(tmp_path, DataMode.INSTALLED))
     files = files_in(tmp_path)
     # Scripts depend on the number itself, so the constant alone is not enough here.
-    assert app.main([], context) == app.EXIT_FAILURE == 1
+    assert start(context) == app.EXIT_FAILURE == 1
     captured = capsys.readouterr()
     assert captured.out == ""
     assert expected in captured.err
     assert captured.err.count("\n") == 1
     assert ".." not in captured.err
+    assert message_boxes == [("Lumara could not start", captured.err.rstrip("\n"))]
     assert files_in(tmp_path) == files
     assert logging.getLogger("lumara").handlers == []
 
@@ -292,6 +306,7 @@ def test_unusable_database_gives_a_plain_message(
     expected: str,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
+    message_boxes: list[tuple[str, str]],
 ) -> None:
     """The user learns where the file is, and the log only that there was a problem."""
     (tmp_path / PRIVATE).mkdir()
@@ -300,12 +315,13 @@ def test_unusable_database_gives_a_plain_message(
     path = data_dir / "lumara.db"
     prepare(path)
     files = {file: file.read_bytes() for file in files_in(data_dir)}
-    assert app.main([], context) == app.EXIT_FAILURE
+    assert start(context) == app.EXIT_FAILURE
     captured = capsys.readouterr()
     assert captured.out == ""
     assert expected in captured.err
     assert str(path) in captured.err
     assert captured.err.count("\n") == 1
+    assert message_boxes == [("Lumara could not start", captured.err.rstrip("\n"))]
     assert logging.getLogger("lumara").handlers == []
     log = data_dir / "logs" / "lumara.log"
     assert {file: file.read_bytes() for file in files_in(data_dir) - {log}} == files
@@ -326,13 +342,13 @@ def test_busy_database_gives_a_plain_message(
     path = data_dir / "lumara.db"
     with closing(sqlite3.connect(path, isolation_level=None)) as other_window:
         other_window.execute("BEGIN EXCLUSIVE")
-        assert app.main([], context) == app.EXIT_FAILURE
+        assert start(context) == app.EXIT_FAILURE
     assert path.read_bytes() == b""
     expected = "Another Lumara window is saving. Wait a moment, and try again.\n"
     assert capsys.readouterr().err == expected
     assert "ERROR lumara.app The database cannot be used" in log_messages(data_dir)
     # The same window can be started again as soon as the other one is done.
-    assert app.main([], context) == app.EXIT_OK
+    assert start(context) == app.EXIT_OK
 
 
 @pytest.mark.parametrize("option", ["--version", "--help", "--no-such-option"])
@@ -341,6 +357,7 @@ def test_simple_options_open_no_folder(
 ) -> None:
     """They also work on a computer where the data folder is unusable."""
     monkeypatch.setattr(RunContext, "current", lambda: pytest.fail("Read the environment"))
+    monkeypatch.setattr(tk, "Tk", lambda **_: pytest.fail("Opened a window"))
     context, _ = pretend_installation(tmp_path, DataMode.INSTALLED)
     before = sorted(tmp_path.rglob("*"))
     for given in (None, context):
@@ -355,36 +372,33 @@ def test_simple_options_open_no_folder(
 # --- Real processes ------------------------------------------------------------------------
 
 
-def run_python(data_dir: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
-    """Run Python with a chosen data folder, and return its output."""
-    return subprocess.run(
-        [sys.executable, *arguments],
-        env={**os.environ, DATA_DIR_VARIABLE: str(data_dir)},
-        capture_output=True,
-        text=True,
-        timeout=LAUNCH_TIMEOUT_SECONDS,
-        check=False,
-    )
+# The launcher itself has no way to close the window, so it gets a `main` that does.
+LAUNCHER = """
+import functools, runpy
+from real_starts import close_window
+app.main = functools.partial(app.main, [], on_ready=close_window)
+runpy.run_module("lumara", run_name="__main__")
+"""
 
 
 def test_real_start(tmp_path: Path) -> None:
     """`python -m lumara` uses the chosen folder, and its name does not reach the log."""
     data_dir = tmp_path / PRIVATE
-    result = run_python(data_dir, "-m", "lumara")
-    assert (result.returncode, result.stderr) == (app.EXIT_OK, "")
+    result = run_script(data_dir, LAUNCHER)
+    assert (result.returncode, result.stdout, result.stderr) == (app.EXIT_OK, "", "")
     started = f"INFO lumara.app Started Lumara {lumara.__version__} with DataMode.OVERRIDE"
     assert log_messages(data_dir)[0] == started
     assert PRIVATE not in read_log(data_dir)
     assert files_in(data_dir) == {data_dir / "logs" / "lumara.log", data_dir / "lumara.db"}
 
 
-START_TOGETHER = """
-import sys, time
-from lumara import app
+START_TOGETHER = f"""{HIDDEN_START}
+import time
+from real_starts import close_window
 
 # All processes wait for the same moment, because Python starts at a different speed in each.
 time.sleep(max(0.0, float(sys.argv[1]) - time.time()))
-sys.exit(app.main([]))
+sys.exit(app.main([], on_ready=close_window))
 """
 
 
@@ -392,10 +406,15 @@ def test_windows_that_start_together(tmp_path: Path) -> None:
     """All of them work in a new data folder, and only one creates the database."""
     data_dir, count = tmp_path / "new", 4
     command = [sys.executable, "-c", START_TOGETHER, str(time.time() + 2)]
-    environment = {**os.environ, DATA_DIR_VARIABLE: str(data_dir)}
+    environment = environment_for(data_dir)
     pipes = {"stdout": subprocess.DEVNULL, "stderr": subprocess.PIPE, "encoding": "utf-8"}
     windows = [subprocess.Popen(command, env=environment, **pipes) for _ in range(count)]
-    problems = [window.communicate(timeout=LAUNCH_TIMEOUT_SECONDS)[1] for window in windows]
+    try:
+        problems = [window.communicate(timeout=LAUNCH_TIMEOUT_SECONDS)[1] for window in windows]
+    finally:
+        # Python does not end them by itself after a timeout. It does nothing if one has ended.
+        for window in windows:
+            window.kill()
     assert problems == [""] * count
     assert [window.returncode for window in windows] == [app.EXIT_OK] * count
     messages = log_messages(data_dir)
@@ -405,20 +424,16 @@ def test_windows_that_start_together(tmp_path: Path) -> None:
 
 
 CRASH = f"""
-import argparse
-from lumara import app
-
-def crash(parser):
+def crash(window):
     raise ValueError({PRIVATE!r})
 
-argparse.ArgumentParser.print_help = crash
-app.main([])
+app.main([], on_ready=crash)
 """
 
 
 def test_crash_after_the_start_is_recorded(tmp_path: Path) -> None:
     """The log is still open when Python reports an unexpected error."""
-    result = run_python(tmp_path, "-c", CRASH)
+    result = run_script(tmp_path, CRASH)
     assert result.returncode == 1
     assert f"ValueError: {PRIVATE}" in result.stderr
     log = read_log(tmp_path)
@@ -426,7 +441,7 @@ def test_crash_after_the_start_is_recorded(tmp_path: Path) -> None:
     assert re.search(r"^ +app\.py:\d+ in main$", log, re.MULTILINE)
     assert PRIVATE not in log
     # The next start works, although the database was not closed.
-    assert run_python(tmp_path, "-m", "lumara").returncode == app.EXIT_OK
+    assert run_script(tmp_path, LAUNCHER).returncode == app.EXIT_OK
 
 
 def test_tests_cannot_open_real_data(tmp_path_factory: pytest.TempPathFactory) -> None:

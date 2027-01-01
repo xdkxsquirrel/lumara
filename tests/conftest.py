@@ -3,16 +3,21 @@
 from __future__ import annotations
 
 import gc
+import sys
 import time
 import tkinter as tk
 from collections.abc import Callable, Iterator
 from contextlib import suppress
+from tkinter import messagebox
 
 import pytest
 
 from hidden_desktop import use_hidden_desktop
 from lumara.adapters.runtime.display import use_full_resolution
 from lumara.adapters.runtime.paths import DATA_DIR_VARIABLE
+
+# Far longer than any test lets a window work, and short enough to wait for once.
+FORGOTTEN_SECONDS = 20.0
 
 
 @pytest.fixture(autouse=True)
@@ -24,6 +29,51 @@ def temporary_data_folder(
     It is not inside the test's own `tmp_path`, whose content many tests check.
     """
     monkeypatch.setenv(DATA_DIR_VARIABLE, str(tmp_path_factory.mktemp("lumara-data")))
+
+
+@pytest.fixture(autouse=True)
+def message_boxes(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str]]:
+    """Replace the message box of Windows, which waits for a click, and return what it got."""
+    shown: list[tuple[str, str]] = []
+    monkeypatch.setattr(messagebox, "showerror", lambda title, text: shown.append((title, text)))
+    return shown
+
+
+@pytest.fixture(autouse=True)
+def close_forgotten_windows(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Close a window that a test has left open, and fail the test instead of waiting forever."""
+    original = tk.Misc.mainloop
+
+    def mainloop(window: tk.Misc, threshold: int = 0) -> None:
+        """Let the window work, but not without an end."""
+        forgotten: list[bool] = []
+
+        def give_up() -> None:
+            """Close the window. An error here would only reach the window itself."""
+            forgotten.append(True)
+            window.winfo_toplevel().destroy()
+
+        timer = ""
+        # The window may be closed already. The main loop then ends at once.
+        with suppress(tk.TclError):
+            timer = window.after(round(FORGOTTEN_SECONDS * 1000), give_up)
+        try:
+            original(window, threshold)
+        finally:
+            with suppress(tk.TclError, ValueError):
+                window.after_cancel(timer)
+        if forgotten:
+            pytest.fail(f"A window was still open after {FORGOTTEN_SECONDS} seconds")
+
+    monkeypatch.setattr(tk.Misc, "mainloop", mainloop)
+
+
+@pytest.fixture(autouse=True)
+def restore_switch_interval() -> Iterator[None]:
+    """Undo what `main` changes for the whole program, so that the order of tests never matters."""
+    before = sys.getswitchinterval()
+    yield
+    sys.setswitchinterval(before)
 
 
 @pytest.fixture(scope="session")

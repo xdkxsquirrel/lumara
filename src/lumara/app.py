@@ -1,7 +1,6 @@
-"""Composition root: reads the command line and connects the layers.
+"""Composition root: reads the command line, connects the layers, and opens the main window.
 
-This is the only module allowed to import `lumara.adapters`. Milestone 4 opens the main window
-from here.
+This is the only module allowed to import `lumara.adapters`.
 """
 
 from __future__ import annotations
@@ -9,7 +8,8 @@ from __future__ import annotations
 import argparse
 import logging
 import sys
-from collections.abc import Sequence
+import tkinter as tk
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -18,7 +18,8 @@ from lumara.adapters.database.connection import Database
 from lumara.adapters.database.storage import SqlStorage
 from lumara.adapters.database.tables import RECORD_TABLES
 from lumara.adapters.database.upgrades import UPGRADES, upgrade_database
-from lumara.adapters.runtime.log_files import start_logging, stop_logging
+from lumara.adapters.runtime.display import paint_title_bar, use_full_resolution
+from lumara.adapters.runtime.log_files import LOG_NAME, start_logging, stop_logging
 from lumara.adapters.runtime.paths import (
     DataFolderError,
     RunContext,
@@ -30,6 +31,15 @@ from lumara.adapters.runtime.settings_file import JsonSettingsStore
 from lumara.adapters.runtime.system_clock import SystemClock
 from lumara.engine.records import StorageError
 from lumara.engine.settings import LoadedSettings, SettingsError
+from lumara.engine.settings_editor import SettingsEditor
+from lumara.ui.errors import ErrorReporter, show_startup_problem
+from lumara.ui.main_window import MainWindow
+from lumara.ui.sidebar import Area
+from lumara.ui.status_bar import MessageKind
+from lumara.ui.theme import ThemeManager
+from lumara.ui.views.home import HomeView
+from lumara.ui.views.settings import SettingsView
+from lumara.ui.worker import WorkerController
 
 LOG = logging.getLogger(__name__)
 
@@ -37,6 +47,11 @@ LOG = logging.getLogger(__name__)
 EXIT_OK: int = 0
 # The usual code for a general failure. `argparse` already uses 2 for a wrong option.
 EXIT_FAILURE: int = 1
+# How long each call to Tk waits for a job that calculates in Python. Windows rounds this down to
+# whole milliseconds and then waits up to 15 of them, so only a value below one means no waiting.
+# With Python's own value of 5 milliseconds, Settings needed 246 milliseconds to open during a job,
+# and now 4. The job itself needs about 6% more time.
+SWITCH_SECONDS: float = 0.0005
 
 
 @dataclass(frozen=True)
@@ -136,12 +151,91 @@ def _open_storage(path: Path) -> SqlStorage:
     return SqlStorage(Database(path), RECORD_TABLES, clock)
 
 
-def main(argv: Sequence[str] | None = None, context: RunContext | None = None) -> int:
-    """Run Lumara.
+def open_window(runtime: Runtime) -> tuple[tk.Tk, MainWindow]:
+    """Build the main window with everything in it.
+
+    Args:
+        runtime: What `start_runtime` returned.
+
+    Returns:
+        The window for Tk, whose main loop must run next, and the same window for Lumara.
+
+    Raises:
+        Exception: Whatever went wrong. No window is left in that case.
+    """
+    sys.setswitchinterval(SWITCH_SECONDS)
+    use_full_resolution()
+    # Tk makes this name the class of the window, which other programs can see.
+    root = tk.Tk(className="Lumara")
+    try:
+        return root, _fill_window(root, runtime)
+    except BaseException:
+        root.destroy()
+        raise
+
+
+def _fill_window(root: tk.Tk, runtime: Runtime) -> MainWindow:
+    """Connect the window with the settings, the log, and the background jobs."""
+    paths, loaded = runtime.paths, runtime.loaded
+    # First, so that it also receives an error from the parts below.
+    ErrorReporter(root, str(paths.logs_dir / LOG_NAME)).install()
+    themes = ThemeManager(root, paint_title_bar)
+    themes.apply(loaded.settings.theme)
+    editor = SettingsEditor(JsonSettingsStore(paths.settings_path), loaded.settings)
+
+    def build_settings(parent: tk.Misc) -> SettingsView:
+        """Build the area when the user opens it. The status bar exists by then."""
+        return SettingsView(parent, editor, themes.apply, window.status)
+
+    areas = [Area("home", "Home", HomeView), Area("settings", "Settings", build_settings)]
+    window = MainWindow(root, areas, WorkerController(root))
+    if loaded.problems:
+        window.status.show(" ".join(_problem_lines(loaded)), MessageKind.WARNING)
+    return window
+
+
+def _problem_lines(loaded: LoadedSettings) -> list[str]:
+    """Return one line for each stored setting that was not used."""
+    return [f"{problem.field}: {problem.message}" for problem in loaded.problems]
+
+
+def _report_failed_start(message: str) -> int:
+    """Tell the user why Lumara does not start, and return the exit code.
+
+    The finished program has no console, so the message box is the only thing that its user sees.
+    """
+    print(message, file=sys.stderr)
+    # The message box would be blurry on a screen with a scale above 100%.
+    use_full_resolution()
+    show_startup_problem(message)
+    # Only now, because the message box can fail too.
+    stop_logging()
+    return EXIT_FAILURE
+
+
+def _run_window(
+    root: tk.Tk, window: MainWindow, on_ready: Callable[[MainWindow], None] | None
+) -> None:
+    """Let the user work until the window is closed."""
+    if on_ready is not None:
+        # Tk puts a new window on the screen only when it handles its waiting work.
+        root.update()
+        on_ready(window)
+    root.mainloop()
+
+
+def main(
+    argv: Sequence[str] | None = None,
+    context: RunContext | None = None,
+    on_ready: Callable[[MainWindow], None] | None = None,
+) -> int:
+    """Run Lumara until its window is closed.
 
     Args:
         argv: Command-line options without the program name. Defaults to `sys.argv[1:]`.
         context: How this copy of Lumara was started. Defaults to the running process.
+        on_ready: Called once when the window is open. It may close the window. An error in it
+            ends Lumara.
 
     Returns:
         The process exit code.
@@ -149,19 +243,32 @@ def main(argv: Sequence[str] | None = None, context: RunContext | None = None) -
     Raises:
         SystemExit: With code 2 when an option is unknown, or code 0 after `--help`.
     """
-    parser = build_parser()
-    options = parser.parse_args(argv)
+    options = build_parser().parse_args(argv)
     if options.version:
         print(f"Lumara {__version__}")
         return EXIT_OK
     try:
         runtime = start_runtime(context or RunContext.current())
     except (DataFolderError, SettingsError, StorageError) as error:
-        print(error, file=sys.stderr)
-        return EXIT_FAILURE
-    for problem in runtime.loaded.problems:
-        print(f"{problem.field}: {problem.message}", file=sys.stderr)
-    # There is no window yet, so show the available options. Milestone 4 opens the window here.
-    parser.print_help()
+        return _report_failed_start(str(error))
+    except Exception as error:
+        LOG.exception("Lumara could not start")
+        # The log may not exist yet, so support needs the kind of error from the user.
+        return _report_failed_start(
+            f"Something unexpected went wrong ({type(error).__name__}). Restart the computer, "
+            "and try again. If it happens again, tell your support what this message says."
+        )
+    for line in _problem_lines(runtime.loaded):
+        print(line, file=sys.stderr)
+    try:
+        root, window = open_window(runtime)
+    except Exception:
+        LOG.exception("The window could not be opened")
+        runtime.storage.close()
+        return _report_failed_start(
+            "The window could not be opened. Technical details for support are in this file:\n"
+            f"{runtime.paths.logs_dir / LOG_NAME}"
+        )
+    _run_window(root, window, on_ready)
     stop_runtime(runtime)
     return EXIT_OK

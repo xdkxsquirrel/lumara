@@ -8,7 +8,7 @@ Append-only log of completed tasks, architectural decisions, public interfaces, 
 
 ## Architecture Overview
 
-* **Status:** Milestone 1 (Project Scaffold), Milestone 2 (Paths, Settings & Logs), and Milestone 3 (Local Database) are built. Milestone 4 (Application Window) is in progress. No product features exist yet.
+* **Status:** Milestone 1 (Project Scaffold), Milestone 2 (Paths, Settings & Logs), Milestone 3 (Local Database), and Milestone 4 (Application Window) are built. `python -m lumara` opens the window with Home and Settings. No customer features exist yet.
 * **Core Domain (`src/lumara/engine`):** Customer, case, document, questionnaire, and notification rules plus the `Protocol` ports they depend on. No GUI, SQL, network, or PDF imports.
 * **Adapters (`src/lumara/adapters`):** Implementations of engine ports: database, file vault, mail, SMS, PDF, and credential storage.
 * **Desktop UI (`src/lumara/ui`):** Tkinter / `ttk` views that call engine services through a background worker.
@@ -324,3 +324,17 @@ Append-only log of completed tasks, architectural decisions, public interfaces, 
   * `lumara.engine.settings_editor.SettingsEditor(store, settings)` with `settings` and `change_theme(theme)`, which returns `LoadedSettings`
   * `lumara.ui.views.home.HomeView(parent)`
   * `lumara.ui.views.settings.SettingsView(parent, editor, on_theme, status)`. Pass `ThemeManager.apply` as `on_theme`, and `MainWindow.status` as `status`.
+
+### Issue #42 — Window at startup
+* **Date:** 2027-01-01
+* **Changes:**
+  * `app.main` opens the main window with Home and Settings in the stored theme. After the window closes, the database and the log are closed too. This completes Milestone 4.
+  * Every problem at startup is shown in a message box and on stderr, with exit code `1`. This includes errors that nobody expected. Stored settings that were not used are also named in the status bar.
+  * `app.main` sets a shorter switch interval for Python. Without it, every call to Tk waited for a job that calculates, and Settings needed 246 milliseconds to open instead of 4.
+  * Exit check of the milestone, in a real program: while a job calculates in Python, the longest pause of the window was 0.03 seconds, and the Cancel button stops the job. A job that ignores the cancel does not keep the program running.
+  * Added `tests/test_app_window.py` and `tests/real_starts.py`. `tests/conftest.py` replaces the message box of Windows, and closes a forgotten window after 20 seconds.
+* **Public Interfaces / Targets Available:**
+  * `lumara.app.main(argv, context, on_ready)`. `on_ready` gets the open `MainWindow` and may close it. An error in it ends the program.
+  * `lumara.app.open_window(runtime)` returns the Tk window and the `MainWindow`. Add new areas to the list in `_fill_window`.
+  * `tests/real_starts.py`: `close_window`, `run_script(data_dir, script)`, and `HIDDEN_START`
+  * `python -m lumara` opens Lumara. Set `LUMARA_DATA_DIR` to a scratch folder first.
