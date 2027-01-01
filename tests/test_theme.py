@@ -120,6 +120,14 @@ WIDGETS: Mapping[str, tuple[Callable[[tk.Misc], ttk.Widget], tuple[str, ...]]] =
         lambda parent: ttk.Button(parent, text="Text", style="Accent.TButton"),
         BUTTON_STATES,
     ),
+    "Area.Button": (
+        lambda parent: ttk.Button(parent, text="Text", style="Area.TButton"),
+        BUTTON_STATES,
+    ),
+    "Selected.Area.Button": (
+        lambda parent: ttk.Button(parent, text="Text", style="Selected.Area.TButton"),
+        BUTTON_STATES,
+    ),
     "Menubutton": (lambda parent: ttk.Menubutton(parent, text="Text"), BUTTON_STATES),
     "Checkbutton": (lambda parent: ttk.Checkbutton(parent, text="Text"), CHOICE_STATES),
     "Radiobutton": (lambda parent: ttk.Radiobutton(parent, text="Text"), CHOICE_STATES),
@@ -127,6 +135,18 @@ WIDGETS: Mapping[str, tuple[Callable[[tk.Misc], ttk.Widget], tuple[str, ...]]] =
     "Combobox": (make_field(ttk.Combobox), FIELD_STATES),
     "Spinbox": (make_field(ttk.Spinbox), FIELD_STATES),
     "Frame": (lambda parent: ttk.Frame(parent, width=20, height=20), ("",)),
+    "Sidebar.Frame": (
+        lambda parent: ttk.Frame(parent, width=20, height=20, style="Sidebar.TFrame"),
+        ("",),
+    ),
+    "Line.Frame": (
+        lambda parent: ttk.Frame(parent, width=20, height=20, style="Line.TFrame"),
+        ("",),
+    ),
+    "Mark.Frame": (
+        lambda parent: ttk.Frame(parent, width=20, height=20, style="Mark.TFrame"),
+        ("",),
+    ),
     "Label": (lambda parent: ttk.Label(parent, text="Text"), ("", "disabled")),
     "Labelframe": (lambda parent: ttk.Labelframe(parent, text="Text", width=90, height=40), ("",)),
     "Notebook": (make_notebook, ("",)),
@@ -329,6 +349,8 @@ def test_text_is_readable_in_every_state(
     style = ttk.Style(tk_root)
     names = ["TLabel", "TButton", "Accent.TButton", "TMenubutton", "TCheckbutton", "TRadiobutton"]
     names += ["TNotebook.Tab", "Treeview", "Treeview.Heading"]
+    names += ["Area.TButton", "Selected.Area.TButton"]
+    names += ["Info.TLabel", "Success.TLabel", "Warning.TLabel", "Error.TLabel"]
     for name in names:
         for state in ((), ("active",), ("pressed", "active"), ("focus",), ("selected",)):
             text = style.lookup(name, "foreground", state)
@@ -377,10 +399,11 @@ def test_rows_are_tall_enough(points: int, tk_root: tk.Tk, themes: ThemeManager)
 
 
 @pytest.mark.parametrize("scale", [1.0, 1.25, 1.5, 2.0, 3.0])
-def test_sizes_follow_the_screen(scale: float, tk_root: tk.Tk, themes: ThemeManager) -> None:
+def test_sizes_follow_the_screen(
+    scale: float, tk_root: tk.Tk, set_scale: Callable[[float], None], themes: ThemeManager
+) -> None:
     """Boxes, arrows, and spaces grow together with the text."""
-    # Tk counts in points, with 72 in an inch, and Windows calls 96 pixels in an inch 100%.
-    tk_root.tk.call("tk", "scaling", scale * 96 / 72)
+    set_scale(scale)
     themes.apply(Theme.LIGHT)
     style = ttk.Style(tk_root)
     for name, option, size in (

@@ -296,3 +296,18 @@ Append-only log of completed tasks, architectural decisions, public interfaces, 
   * `lumara.ui.record_tabs.RecordTabs(parent)`, a `ttk.Frame` with `area_parent`, `show_area(title, page)`, `open_record(key, title, build)`, `rename(key, title)`, `close_record(key)`, and `close_all()`
   * `RecordKey(kind, record_id)`, and the protocol `RecordPage` with `widget` and `can_close()`
   * Build every area in `area_parent`. Build a record page in the widget that `build` receives, and start with the field that gets the keyboard focus.
+
+### Issue #40 — Main window
+* **Date:** 2027-01-01
+* **Changes:**
+  * Added `src/lumara/ui/main_window.py`, `sidebar.py`, and `status_bar.py`. The window has all areas at the left, the tabs beside them, and the last message and the oldest job at the bottom.
+  * Each area is built when it is first shown, and then kept. An area that cannot be built leaves the current one in place.
+  * Closing asks the open records first. Then the window disappears, and the jobs are stopped.
+  * Added `src/lumara/ui/window_styles.py` for the new styles, because `styles.py` is close to the size limit, and `src/lumara/ui/texts.py`, which shortens long names.
+  * Tabs no longer run below the **Open records** button on Tk 8.6.12, which comes with Python 3.11.
+  * Added `tests/test_main_window.py`, and the `set_scale` fixture in `tests/conftest.py`.
+* **Public Interfaces / Targets Available:**
+  * `lumara.ui.main_window.MainWindow(root, areas, worker)` with `show_area(key)`, `tabs`, `status`, and `close()`. Apply the theme before. The window opens by itself, with the first area.
+  * `lumara.ui.sidebar.Area(key, title, build)`. List only areas that work.
+  * `lumara.ui.status_bar`: `StatusBar.show(message, kind)` and `MessageKind` with `INFO`, `SUCCESS`, `WARNING`, and `ERROR`
+  * `lumara.ui.texts.shorten(text, letters)`
