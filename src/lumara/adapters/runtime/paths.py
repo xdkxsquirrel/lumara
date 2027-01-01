@@ -84,6 +84,7 @@ class RuntimePaths:
     assets_dir: Path
     data_dir: Path
     settings_path: Path
+    database_path: Path
     logs_dir: Path
 
 
@@ -107,6 +108,7 @@ def resolve_paths(context: RunContext) -> RuntimePaths:
         assets_dir=assets_dir,
         data_dir=data_dir,
         settings_path=data_dir / "settings.json",
+        database_path=data_dir / "lumara.db",
         logs_dir=data_dir / "logs",
     )
 

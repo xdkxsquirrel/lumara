@@ -5,18 +5,26 @@ from __future__ import annotations
 import logging
 import os
 import re
+import sqlite3
 import subprocess
 import sys
+import time
 from collections.abc import Callable, Iterator
+from contextlib import closing
 from pathlib import Path
 
 import pytest
 
 import lumara
+from fakes import FixedClock
 from lumara import app
+from lumara.adapters.database import connection as connection_module
+from lumara.adapters.database.storage import SqlStorage
+from lumara.adapters.database.upgrades import Upgrade, upgrade_database
 from lumara.adapters.runtime.log_files import stop_logging
 from lumara.adapters.runtime.paths import DATA_DIR_VARIABLE, DataMode, RunContext, resolve_paths
 from lumara.engine.settings import LogLevel
+from storage_samples import RECORD_TABLES, TABLES, Person
 
 PRIVATE = "Jane Example"
 # Starting Python takes well under a second. This leaves room for a busy CI machine.
@@ -79,11 +87,23 @@ def read_log(data_dir: Path) -> str:
     return (data_dir / "logs" / "lumara.log").read_text(encoding="utf-8")
 
 
+def log_messages(data_dir: Path) -> list[str]:
+    """Return each line of the log from the level on, without its time."""
+    lines = read_log(data_dir).splitlines()
+    return [re.sub(r"^\S+Z ", "", line) for line in lines]
+
+
+def use_samples(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Give Lumara a first upgrade with tables, because the real ones come in Milestone 6."""
+    monkeypatch.setattr(app, "UPGRADES", (Upgrade(1, "add samples", TABLES.create_all),))
+    monkeypatch.setattr(app, "RECORD_TABLES", RECORD_TABLES)
+
+
 # --- A normal start ------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("mode", DataMode)
-def test_start_writes_only_the_log(
+def test_first_start_creates_the_log_and_the_database(
     mode: DataMode, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Each kind of run uses its own data folder, and leaves the program's files alone."""
@@ -91,9 +111,14 @@ def test_start_writes_only_the_log(
     files, program = files_in(tmp_path), program_files(tmp_path)
     assert app.main([], context) == app.EXIT_OK
     assert program_files(tmp_path) == program
-    assert files_in(tmp_path) - files == {data_dir / "logs" / "lumara.log"}
-    started = f"INFO lumara.app Started Lumara {lumara.__version__} with {mode}"
-    assert re.fullmatch(rf"\S+Z {re.escape(started)}\n", read_log(data_dir))
+    # SQLite deletes its two helper files when the database is closed.
+    created = {data_dir / "logs" / "lumara.log", data_dir / "lumara.db"}
+    assert files_in(tmp_path) - files == created
+    assert log_messages(data_dir) == [
+        f"INFO lumara.app Started Lumara {lumara.__version__} with {mode}",
+        "INFO lumara.app Created a new database",
+        "INFO lumara.app Opened the database with upgrade 0",
+    ]
     captured = capsys.readouterr()
     assert captured.out.startswith("usage: lumara ")
     assert captured.err == ""
@@ -130,9 +155,53 @@ def test_settings_problem_does_not_stop_the_start(
     captured = capsys.readouterr()
     assert re.fullmatch(rf"{re.escape(field)}: The .+\n", captured.err)
     assert captured.out.startswith("usage: lumara ")
-    _, warning = read_log(data_dir).splitlines()
-    assert warning.endswith(" WARNING lumara.app Stored settings that were not used: 1")
-    assert PRIVATE not in captured.err + warning
+    assert "WARNING lumara.app Stored settings that were not used: 1" in log_messages(data_dir)
+    assert PRIVATE not in captured.err + read_log(data_dir)
+
+
+@pytest.mark.parametrize("mode", DataMode)
+def test_later_start_keeps_every_record(
+    mode: DataMode, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The same record is there after a normal finish, and nothing is created again."""
+    use_samples(monkeypatch)
+    context, data_dir = pretend_installation(tmp_path, mode)
+    first = app.start_runtime(context)
+    assert first.paths.database_path == data_dir / "lumara.db"
+    with first.storage.write() as work:
+        person = work.add(Person(PRIVATE, visits=3))
+    app.stop_runtime(first)
+    second = app.start_runtime(context)
+    with second.storage.read() as view:
+        assert view.get(Person, person.id) == person
+    app.stop_runtime(second)
+    assert "INFO lumara.app Created a new database" in log_messages(data_dir)[:3]
+    assert log_messages(data_dir)[3:] == [
+        f"INFO lumara.app Started Lumara {lumara.__version__} with {mode}",
+        "INFO lumara.app Opened the database with upgrade 1",
+    ]
+
+
+def test_start_upgrades_an_older_database(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The log says from which version the database came."""
+    context, data_dir = pretend_installation(tmp_path, DataMode.INSTALLED)
+    assert app.main([], context) == app.EXIT_OK
+    use_samples(monkeypatch)
+    assert app.main([], context) == app.EXIT_OK
+    assert log_messages(data_dir)[4:] == [
+        "INFO lumara.app Upgraded the database from 0 to 1",
+        "INFO lumara.app Opened the database with upgrade 1",
+    ]
+
+
+def test_log_is_closed_after_the_database(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A problem while closing the database can still be recorded."""
+    context, data_dir = pretend_installation(tmp_path, DataMode.INSTALLED)
+    message = logging.getLogger("lumara.test").info
+    monkeypatch.setattr(SqlStorage, "close", lambda storage: message("Closing"))
+    app.stop_runtime(app.start_runtime(context))
+    assert log_messages(data_dir)[-1] == "INFO lumara.test Closing"
+    assert logging.getLogger("lumara").handlers == []
 
 
 # --- A start that cannot work --------------------------------------------------------------
@@ -192,6 +261,80 @@ def test_unusable_folder_gives_a_plain_message(
     assert logging.getLogger("lumara").handlers == []
 
 
+def damage(path: Path) -> None:
+    """Write a file that is not a database."""
+    path.write_bytes(b"This is not a database. " * 1000)
+
+
+def use_newer_version(path: Path) -> None:
+    """Create a database with an upgrade that this version does not have."""
+    upgrade_database(path, (Upgrade(1, "from the future", TABLES.create_all),), FixedClock())
+
+
+def use_other_program(path: Path) -> None:
+    """Create a database that Lumara has never used."""
+    with closing(sqlite3.connect(path)) as other, other:
+        other.execute("CREATE TABLE recipe (name TEXT)")
+
+
+@pytest.mark.parametrize(
+    ("prepare", "expected"),
+    [
+        (damage, "is damaged or does not belong to Lumara"),
+        (use_newer_version, "Install the newest version"),
+        (use_other_program, "does not belong to Lumara. Move it to another folder"),
+        (Path.mkdir, "SQLite reported: unable to open database file"),
+    ],
+    ids=["damaged", "newer", "other-program", "folder"],
+)
+def test_unusable_database_gives_a_plain_message(
+    prepare: Callable[[Path], None],
+    expected: str,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The user learns where the file is, and the log only that there was a problem."""
+    (tmp_path / PRIVATE).mkdir()
+    context, data_dir = pretend_installation(tmp_path / PRIVATE, DataMode.INSTALLED)
+    data_dir.mkdir(parents=True)
+    path = data_dir / "lumara.db"
+    prepare(path)
+    files = {file: file.read_bytes() for file in files_in(data_dir)}
+    assert app.main([], context) == app.EXIT_FAILURE
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert expected in captured.err
+    assert str(path) in captured.err
+    assert captured.err.count("\n") == 1
+    assert logging.getLogger("lumara").handlers == []
+    log = data_dir / "logs" / "lumara.log"
+    assert {file: file.read_bytes() for file in files_in(data_dir) - {log}} == files
+    assert log_messages(data_dir)[1:3] == [
+        "ERROR lumara.app The database cannot be used",
+        "  StorageError",
+    ]
+    assert PRIVATE not in read_log(data_dir)
+
+
+def test_busy_database_gives_a_plain_message(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Another window that never finishes does not keep this one waiting forever."""
+    monkeypatch.setattr(connection_module, "BUSY_WAIT_SECONDS", 0.2)
+    context, data_dir = pretend_installation(tmp_path, DataMode.INSTALLED)
+    data_dir.mkdir(parents=True)
+    path = data_dir / "lumara.db"
+    with closing(sqlite3.connect(path, isolation_level=None)) as other_window:
+        other_window.execute("BEGIN EXCLUSIVE")
+        assert app.main([], context) == app.EXIT_FAILURE
+    assert path.read_bytes() == b""
+    expected = "Another Lumara window is saving. Wait a moment, and try again.\n"
+    assert capsys.readouterr().err == expected
+    assert "ERROR lumara.app The database cannot be used" in log_messages(data_dir)
+    # The same window can be started again as soon as the other one is done.
+    assert app.main([], context) == app.EXIT_OK
+
+
 @pytest.mark.parametrize("option", ["--version", "--help", "--no-such-option"])
 def test_simple_options_open_no_folder(
     option: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -229,8 +372,36 @@ def test_real_start(tmp_path: Path) -> None:
     data_dir = tmp_path / PRIVATE
     result = run_python(data_dir, "-m", "lumara")
     assert (result.returncode, result.stderr) == (app.EXIT_OK, "")
-    assert read_log(data_dir).endswith(f"{lumara.__version__} with DataMode.OVERRIDE\n")
+    started = f"INFO lumara.app Started Lumara {lumara.__version__} with DataMode.OVERRIDE"
+    assert log_messages(data_dir)[0] == started
     assert PRIVATE not in read_log(data_dir)
+    assert files_in(data_dir) == {data_dir / "logs" / "lumara.log", data_dir / "lumara.db"}
+
+
+START_TOGETHER = """
+import sys, time
+from lumara import app
+
+# All processes wait for the same moment, because Python starts at a different speed in each.
+time.sleep(max(0.0, float(sys.argv[1]) - time.time()))
+sys.exit(app.main([]))
+"""
+
+
+def test_windows_that_start_together(tmp_path: Path) -> None:
+    """All of them work in a new data folder, and only one creates the database."""
+    data_dir, count = tmp_path / "new", 4
+    command = [sys.executable, "-c", START_TOGETHER, str(time.time() + 2)]
+    environment = {**os.environ, DATA_DIR_VARIABLE: str(data_dir)}
+    pipes = {"stdout": subprocess.DEVNULL, "stderr": subprocess.PIPE, "encoding": "utf-8"}
+    windows = [subprocess.Popen(command, env=environment, **pipes) for _ in range(count)]
+    problems = [window.communicate(timeout=LAUNCH_TIMEOUT_SECONDS)[1] for window in windows]
+    assert problems == [""] * count
+    assert [window.returncode for window in windows] == [app.EXIT_OK] * count
+    messages = log_messages(data_dir)
+    assert messages.count("INFO lumara.app Opened the database with upgrade 0") == count
+    assert messages.count("INFO lumara.app Created a new database") == 1
+    assert files_in(data_dir) == {data_dir / "logs" / "lumara.log", data_dir / "lumara.db"}
 
 
 CRASH = f"""
@@ -254,6 +425,8 @@ def test_crash_after_the_start_is_recorded(tmp_path: Path) -> None:
     assert re.search(r"^\S+Z CRITICAL \S+ Unexpected ValueError$", log, re.MULTILINE)
     assert re.search(r"^ +app\.py:\d+ in main$", log, re.MULTILINE)
     assert PRIVATE not in log
+    # The next start works, although the database was not closed.
+    assert run_python(tmp_path, "-m", "lumara").returncode == app.EXIT_OK
 
 
 def test_tests_cannot_open_real_data(tmp_path_factory: pytest.TempPathFactory) -> None:

@@ -8,7 +8,7 @@ Append-only log of completed tasks, architectural decisions, public interfaces, 
 
 ## Architecture Overview
 
-* **Status:** Milestone 1 (Project Scaffold) and Milestone 2 (Paths, Settings & Logs) are built. Milestone 3 (Local Database) is in progress. No product features exist yet.
+* **Status:** Milestone 1 (Project Scaffold), Milestone 2 (Paths, Settings & Logs), and Milestone 3 (Local Database) are built. No product features exist yet.
 * **Core Domain (`src/lumara/engine`):** Customer, case, document, questionnaire, and notification rules plus the `Protocol` ports they depend on. No GUI, SQL, network, or PDF imports.
 * **Adapters (`src/lumara/adapters`):** Implementations of engine ports: database, file vault, mail, SMS, PDF, and credential storage.
 * **Desktop UI (`src/lumara/ui`):** Tkinter / `ttk` views that call engine services through a background worker.
@@ -228,3 +228,15 @@ Append-only log of completed tasks, architectural decisions, public interfaces, 
 * **Public Interfaces / Targets Available:**
   * `SqlStorage(database, tables, clock)` with `read()`, `write()`, and `close()` in `lumara.adapters.database.storage`. The tables must already exist.
   * After a save, go on with the record that `save` returns. The old one counts as outdated, also in the same block.
+
+### Issue #28 — Database opened at startup
+* **Date:** 2027-01-01
+* **Changes:**
+  * `src/lumara/app.py` now creates or upgrades `lumara.db` in the data folder after the log has started. `--version`, `--help`, and a wrong option still open nothing.
+  * A database that is damaged, busy, newer, or from another program gives a plain message and exit code 1, and is not changed. The log gets the type and place of the error, without the folder.
+  * `UpgradeResult` also says whether the database was new.
+  * Extended `tests/test_app_startup.py`. It starts several real processes together in a new data folder, and checks that records survive a restart in all four data modes.
+* **Public Interfaces / Targets Available:**
+  * `RuntimePaths.database_path`, `Runtime.storage`, and `lumara.app.stop_runtime(runtime)`
+  * Call `stop_runtime` only after a normal finish, never in a `finally` block. It replaces the earlier direct call of `stop_logging`.
+  * A new screen or service gets its records through `runtime.storage`.
