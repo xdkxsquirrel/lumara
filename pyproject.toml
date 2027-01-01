@@ -9,8 +9,12 @@ dynamic = ["version"]
 description = "Customer and document management for client-service teams in one standalone Windows program."
 readme = "README.md"
 requires-python = ">=3.11"
-# Each milestone adds the runtime libraries it needs.
-dependencies = []
+# Each milestone adds the runtime libraries it needs. They all ship inside Lumara.exe.
+dependencies = [
+    # One way to describe tables and queries for SQLite now and PostgreSQL later. The lower bound
+    # is the tested version. The upper bound keeps an untested release away from customer data.
+    "sqlalchemy>=2.1.10,<2.2",
+]
 
 [project.optional-dependencies]
 # Lower bounds are the versions this configuration was tested with. Upper bounds stop a new
