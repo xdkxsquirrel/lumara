@@ -1,0 +1,17 @@
+---
+name: dev-environment
+description: "Isolating Lumara dev and test runs from real customer data, plus Windows, Tkinter, and packaging traps"
+type: environment
+updated: 2026-12-31
+---
+
+- **Live data isolation:** Set `LUMARA_DATA_DIR` to a scratch folder (for example `.scratch/dev-data`) for every dev run and test. Never open the real `%LOCALAPPDATA%\Lumara\` data from a test.
+- **No real messages:** Keep Dry-Run mode on in development. Tests use placeholder contacts such as `client@example.com` and fake mail and SMS adapters.
+- **Public repository:** Never commit databases, vault files, generated PDFs, exports, or screenshots that contain customer data.
+- **PowerShell 5.1:** Do not chain commands with `&&`. Run them one at a time and check `$LASTEXITCODE -eq 0`.
+- **Console encoding:** Use `python -X utf8` when a script prints non-ASCII text to a Windows console.
+- **Tkinter tests:** Create one hidden root per test and destroy it afterwards. Keep logic in presenters so most tests need no window.
+- **SQLite location:** WAL mode does not work on network drives. Keep the database on a local disk until the remote database milestones.
+
+**Why:** Lumara handles private customer records and can send real email and SMS, so a careless test run could expose data or contact a client.
+**How to apply:** Follow before running the app, writing tests, or building the `.exe`. Related: [[domain-rules]].

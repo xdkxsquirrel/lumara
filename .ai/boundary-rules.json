@@ -1,0 +1,80 @@
+{
+  "$schema_note": "Declarative architectural boundary rules enforced by scripts/check-boundary.{ps1,sh}. See README.md, System Architecture & Boundary Isolation.",
+  "boundaries": [
+    {
+      "name": "engine-isolation",
+      "description": "Engine rules stay independent of the GUI, database, network, and PDF libraries, and of other Lumara layers.",
+      "enabled": true,
+      "allowEmpty": true,
+      "paths": [
+        "src/lumara/engine"
+      ],
+      "extensions": [
+        ".py"
+      ],
+      "forbiddenPatterns": [
+        {
+          "pattern": "^\\s*(from|import)\\s+(tkinter|tkinterdnd2|matplotlib|django|flask|fastapi)\\b",
+          "message": "Engine must not import GUI, charting, or web frameworks"
+        },
+        {
+          "pattern": "^\\s*(from|import)\\s+(sqlite3|sqlalchemy|psycopg|psycopg2|smtplib|imaplib|twilio|reportlab|pypdf|requests|httpx|keyring)\\b",
+          "message": "Engine must reach storage, network, and PDF libraries through a port"
+        },
+        {
+          "pattern": "^\\s*(from|import)\\s+(lumara\\.(ui|adapters|app)|\\.\\.+(ui|adapters|app))\\b",
+          "message": "Engine must not import the UI, adapters, or composition root"
+        },
+        {
+          "pattern": "^\\s*from\\s+(lumara|\\.\\.+)\\s+import\\s+.*\\b(ui|adapters|app)\\b",
+          "message": "Engine must not import the UI, adapters, or composition root"
+        }
+      ]
+    },
+    {
+      "name": "engine-industry-neutral",
+      "description": "Industry terms live in pack data so the engine works for any customer-facing business. Sales tax on invoices is allowed.",
+      "enabled": true,
+      "allowEmpty": true,
+      "paths": [
+        "src/lumara/engine"
+      ],
+      "extensions": [
+        ".py"
+      ],
+      "forbiddenPatterns": [
+        {
+          "pattern": "tax[_ ]?(return|year|preparer)|preparer|\\bw-?2\\b|\\b1099\\b|\\b1098\\b|\\birs\\b",
+          "caseInsensitive": true,
+          "message": "Move tax-specific terms into the Tax Practice pack"
+        }
+      ]
+    },
+    {
+      "name": "ui-isolation",
+      "description": "Views call engine services only. They never query the database or contact outside services.",
+      "enabled": true,
+      "allowEmpty": true,
+      "paths": [
+        "src/lumara/ui"
+      ],
+      "extensions": [
+        ".py"
+      ],
+      "forbiddenPatterns": [
+        {
+          "pattern": "^\\s*(from|import)\\s+(sqlite3|sqlalchemy|psycopg|psycopg2|smtplib|imaplib|twilio|reportlab|pypdf|requests|httpx|keyring)\\b",
+          "message": "UI must not use storage, network, or PDF libraries directly"
+        },
+        {
+          "pattern": "^\\s*(from|import)\\s+(lumara\\.(adapters|app)|\\.\\.+(adapters|app))\\b",
+          "message": "UI must not import adapters or the composition root"
+        },
+        {
+          "pattern": "^\\s*from\\s+(lumara|\\.\\.+)\\s+import\\s+.*\\b(adapters|app)\\b",
+          "message": "UI must not import adapters or the composition root"
+        }
+      ]
+    }
+  ]
+}

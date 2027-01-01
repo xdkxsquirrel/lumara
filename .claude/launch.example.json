@@ -1,0 +1,15 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "dev-server-isolated-windows",
+      "runtimeExecutable": "powershell",
+      "runtimeArgs": [
+        "-NoProfile",
+        "-Command",
+        "$env:APP_DATA_DIR='.scratch/dev-data'; $env:APP_ENV='development'; & '<your-runtime-or-command>' --port 8765"
+      ],
+      "port": 8765
+    }
+  ]
+}
