@@ -191,3 +191,15 @@ Append-only log of completed tasks, architectural decisions, public interfaces, 
 * **Public Interfaces / Targets Available:**
   * `Database(path)` with `read()`, `write()`, and `close()` in `lumara.adapters.database.connection`. `read()` and `write()` give a SQLAlchemy `Connection` inside one transaction. The folder must exist.
   * Call `close()` at the end. Otherwise the file stays open, and Python reports a `ResourceWarning`.
+
+### Issue #25 — Column types and the standard table layout
+* **Date:** 2027-01-01
+* **Changes:**
+  * Added `src/lumara/adapters/database/columns.py`. IDs are stored as text with hyphens, and times as UTC text that sorts in the order of the events.
+  * A wrong value, or a time without a time zone, is refused before it is saved. Stored text in any other format is reported instead of guessed.
+  * Added `src/lumara/adapters/database/tables.py` with the shared naming rule. It has no tables yet.
+  * Added `tests/database_checks.py`, which reports each table that breaks the layout. `tests/test_database_guardrails.py` runs it on Lumara's tables.
+* **Public Interfaces / Targets Available:**
+  * `UuidText`, `UtcTimestamp`, and `record_table(name, metadata, *columns)` in `lumara.adapters.database.columns`
+  * `METADATA`, `NAMING_RULE`, and `RECORD_TABLES` in `lumara.adapters.database.tables`
+  * A new kind of record needs a table made with `record_table`, one column for each field with the same name, and an entry in `RECORD_TABLES`. A test fails when one of them is missing.
