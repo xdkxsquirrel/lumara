@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import gc
+import time
 import tkinter as tk
 from collections.abc import Iterator
 
@@ -30,15 +31,32 @@ def hidden_desktop() -> None:
     use_hidden_desktop()
 
 
+def open_main_window() -> tk.Tk:
+    """Return a new main window, and try again if Tk cannot read its own files.
+
+    Each window reads dozens of files of the Python installation. On GitHub, Windows has refused
+    one of them for a moment, and the next test could read it again.
+    """
+    # Two more tries. A file that is really missing still fails the test.
+    for pause_seconds in (0.5, 2.0):
+        try:
+            # The name of the program becomes the class of the window, so a test also finds code
+            # that expects the class "Tk".
+            return tk.Tk(className="Lumara")
+        except tk.TclError as error:
+            if "Can't find a usable" not in str(error):
+                raise
+        time.sleep(pause_seconds)
+    return tk.Tk(className="Lumara")
+
+
 @pytest.fixture
 def tk_root(hidden_desktop: None) -> Iterator[tk.Tk]:
     """Return a hidden main window that is destroyed after the test."""
     # As in the real program. Windows would otherwise blur the window on a screen with 125%
     # scaling, and a test could not see the color of a thin line.
     use_full_resolution()
-    # The name of the program becomes the class of the window, so a test also finds code that
-    # expects the class "Tk".
-    root = tk.Tk(className="Lumara")
+    root = open_main_window()
     root.withdraw()
     yield root
     root.destroy()

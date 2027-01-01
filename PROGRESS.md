@@ -285,3 +285,14 @@ Append-only log of completed tasks, architectural decisions, public interfaces, 
   * `lumara.ui.errors.ErrorReporter(root, log_path)` with `install()` and `show_problem(title, message)`. The call returns at once, and the message opens a moment later.
   * `lumara.ui.errors.show_startup_problem(message)` for a problem before the main window exists. It waits for the user.
   * Let unexpected errors pass, and do not catch them in a screen. Use `show_problem` for a problem that the user can solve.
+
+### Issue #39 — Records in tabs
+* **Date:** 2027-01-01
+* **Changes:**
+  * Added `src/lumara/ui/record_tabs.py`. The first tab shows the selected area, and each open record has its own tab, with its full title and a **Close** button on the page.
+  * A page can refuse to close. `close_all` asks every page first, and closes either all of them or none.
+  * Added `tests/test_record_tabs.py`. `tk_root` in `tests/conftest.py` now tries again when Windows refuses one of Tk's own files for a moment, which made one check of pull request 46 fail.
+* **Public Interfaces / Targets Available:**
+  * `lumara.ui.record_tabs.RecordTabs(parent)`, a `ttk.Frame` with `area_parent`, `show_area(title, page)`, `open_record(key, title, build)`, `rename(key, title)`, `close_record(key)`, and `close_all()`
+  * `RecordKey(kind, record_id)`, and the protocol `RecordPage` with `widget` and `can_close()`
+  * Build every area in `area_parent`. Build a record page in the widget that `build` receives, and start with the field that gets the keyboard focus.
