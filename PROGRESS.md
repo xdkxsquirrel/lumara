@@ -8,7 +8,7 @@ Append-only log of completed tasks, architectural decisions, public interfaces, 
 
 ## Architecture Overview
 
-* **Status:** Milestone 1 (Project Scaffold) is built. Milestone 2 (Paths, Settings & Logs) is in progress. No product features exist yet.
+* **Status:** Milestone 1 (Project Scaffold) and Milestone 2 (Paths, Settings & Logs) are built. No product features exist yet.
 * **Core Domain (`src/lumara/engine`):** Customer, case, document, questionnaire, and notification rules plus the `Protocol` ports they depend on. No GUI, SQL, network, or PDF imports.
 * **Adapters (`src/lumara/adapters`):** Implementations of engine ports: database, file vault, mail, SMS, PDF, and credential storage.
 * **Desktop UI (`src/lumara/ui`):** Tkinter / `ttk` views that call engine services through a background worker.
@@ -155,3 +155,14 @@ Append-only log of completed tasks, architectural decisions, public interfaces, 
 * **Public Interfaces / Targets Available:**
   * `start_logging(logs_dir, level)` and `stop_logging()` in `lumara.adapters.runtime.log_files`. The folder must exist, and `start_logging` raises `OSError` when the file cannot be opened.
   * A new `LogLevel` needs an entry in `PYTHON_LEVELS`, or a test fails.
+
+### Issue #17 — Data folder, settings, and log connected at startup
+* **Date:** 2026-12-31
+* **Changes:**
+  * `src/lumara/app.py` now prepares the data folder, loads the settings, and starts the log. `--version`, `--help`, and a wrong option still open no folder.
+  * An unusable data folder, unreadable settings, or a log that cannot be opened gives a plain message and exit code 1. Damaged settings are reported, and Lumara still starts.
+  * Added `tests/conftest.py`, which gives every test its own temporary data folder.
+  * Added `tests/test_app_startup.py`. It starts a pretend installation in all four data modes and checks that the program's own files do not change.
+* **Public Interfaces / Targets Available:**
+  * `lumara.app.start_runtime(context) -> Runtime` with `paths` and `loaded`, `lumara.app.main(argv, context)`, `lumara.app.EXIT_FAILURE`
+  * Call `stop_logging()` only after a normal finish, never in a `finally` block. Otherwise an unexpected error is not recorded.
