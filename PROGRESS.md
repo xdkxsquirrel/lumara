@@ -8,7 +8,7 @@ Append-only log of completed tasks, architectural decisions, public interfaces, 
 
 ## Architecture Overview
 
-* **Status:** Milestone 1 (Project Scaffold), Milestone 2 (Paths, Settings & Logs), and Milestone 3 (Local Database) are built. No product features exist yet.
+* **Status:** Milestone 1 (Project Scaffold), Milestone 2 (Paths, Settings & Logs), and Milestone 3 (Local Database) are built. Milestone 4 (Application Window) is in progress. No product features exist yet.
 * **Core Domain (`src/lumara/engine`):** Customer, case, document, questionnaire, and notification rules plus the `Protocol` ports they depend on. No GUI, SQL, network, or PDF imports.
 * **Adapters (`src/lumara/adapters`):** Implementations of engine ports: database, file vault, mail, SMS, PDF, and credential storage.
 * **Desktop UI (`src/lumara/ui`):** Tkinter / `ttk` views that call engine services through a background worker.
@@ -240,3 +240,14 @@ Append-only log of completed tasks, architectural decisions, public interfaces, 
   * `RuntimePaths.database_path`, `Runtime.storage`, and `lumara.app.stop_runtime(runtime)`
   * Call `stop_runtime` only after a normal finish, never in a `finally` block. It replaces the earlier direct call of `stop_logging`.
   * A new screen or service gets its records through `runtime.storage`.
+
+### Issue #35 — Theme setting and colors
+* **Date:** 2027-01-01
+* **Changes:**
+  * `src/lumara/engine/settings.py` has the setting `theme`, which is `light` (the default) or `dark`. An older `settings.json` still works, and gets the light theme.
+  * Added `src/lumara/ui/palettes.py` with the colors of both themes. It does not import Tkinter.
+  * Added `tests/test_palettes.py`, which measures the contrast of every color on its backgrounds.
+* **Public Interfaces / Targets Available:**
+  * `lumara.engine.settings.Theme`, `AppSettings.theme`
+  * `lumara.ui.palettes`: `Palette`, `PALETTES`
+  * Take every color from a `Palette`. Use `link` for blue text, because `accent` is too faint for text. A new color needs an entry in `CONTRAST_RULES`.

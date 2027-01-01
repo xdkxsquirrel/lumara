@@ -27,12 +27,21 @@ class LogLevel(Enum):
     ERROR = "error"
 
 
+class Theme(Enum):
+    """The set of colors that the window uses."""
+
+    LIGHT = "light"
+    DARK = "dark"
+
+
 @dataclass(frozen=True)
 class AppSettings:
     """Every setting for this computer. Each field has a default, so Lumara can always start."""
 
     # Shows what Lumara did without the detail that only a developer needs.
     log_level: LogLevel = LogLevel.INFO
+    # Keeps the look of the original Lumara for people who already know it.
+    theme: Theme = Theme.LIGHT
 
 
 @dataclass(frozen=True)
@@ -72,13 +81,14 @@ def parse_settings(values: Mapping[str, object]) -> LoadedSettings:
     problems: list[SettingsProblem] = []
     settings = AppSettings(
         log_level=_read_choice(values, "log_level", defaults.log_level, problems),
+        theme=_read_choice(values, "theme", defaults.theme, problems),
     )
     return LoadedSettings(settings, tuple(problems))
 
 
 def settings_values(settings: AppSettings) -> dict[str, object]:
     """Return the settings by name, in the form that `parse_settings` reads."""
-    return {"log_level": settings.log_level.value}
+    return {"log_level": settings.log_level.value, "theme": settings.theme.value}
 
 
 def _read_choice(
