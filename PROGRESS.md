@@ -83,3 +83,12 @@ Append-only log of completed tasks, architectural decisions, public interfaces, 
 * **Public Interfaces / Targets Available:**
   * `lumara.app.main(argv) -> int`, `lumara.app.build_parser()`, `lumara.app.EXIT_OK`
   * `.venv\Scripts\python.exe -m lumara --version`
+
+### Issue #4 — Guardrails for code size, nesting, and frozen records
+* **Date:** 2026-12-31
+* **Changes:**
+  * Added `tests/shape_checks.py` with five checks on `src/lumara`: function size, nesting, module size, the annotations import, and frozen engine dataclasses.
+  * Added `tests/test_architecture_guardrails.py`. It checks the real package and plants violations at and just over each limit.
+* **Public Interfaces / Targets Available:**
+  * `shape_checks.find_shape_violations(package_root) -> list[str]`. It raises `ValueError` when the folder holds no Python files.
+  * `shape_checks.load_module(path, package_root) -> SourceModule` for other checks that read parsed source.
