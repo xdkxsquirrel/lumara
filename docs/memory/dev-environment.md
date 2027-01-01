@@ -12,6 +12,8 @@ updated: 2026-12-31
 - **PowerShell lists:** Write `@(Get-Content ...)` when the result is counted or looped over by index. PowerShell 5.1 returns plain text for a one-line file and nothing for an empty one, and `.Count` then fails in strict mode.
 - **Writable folders:** Write and delete a small file to find out whether a folder is writable. On Windows, `os.access` says yes for write-protected folders.
 - **Files in use:** `os.replace` and `rename` fail on Windows while another program has the file open, and the temporary file stays behind. Delete it and report the error.
+- **Files that two programs write to:** Python's append mode loses lines on Windows, because it moves to the end and writes in two steps. In a test, two programs lost 205 of 800 lines. Open the file with `_open_for_append` in `log_files.py`, which lost none.
+- **Rotating logs:** Python's `RotatingFileHandler` deletes older files while another program has the log open. Use `LogFileHandler`, which renames the current file first.
 - **Files edited in Notepad:** Read them as `utf-8-sig`. Notepad can add a marker at the start, and plain `utf-8` then makes valid JSON look damaged.
 - **CI on Windows:** Put one command in each workflow step. A PowerShell step reports only its last command's exit code, so an earlier failure in the same step is hidden.
 - **Console encoding:** Use `python -X utf8` when a script prints non-ASCII text to a Windows console.
