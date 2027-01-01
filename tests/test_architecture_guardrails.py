@@ -226,6 +226,78 @@ def test_frozen_dataclass_passes(tmp_path: Path, decorator: str) -> None:
     assert plant(tmp_path, source, "engine/customer.py") == []
 
 
+# --- Log messages ------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        "LOG.debug(name)",
+        "LOG.info(name)",
+        "LOG.warning(name)",
+        "LOG.error(name)",
+        "LOG.exception(error)",
+        "LOG.critical(name)",
+        "LOG.fatal(name)",
+        "LOG.log(logging.INFO, name)",
+        "LOG.info(msg=name)",
+        "LOG.info(*parts)",
+        "LOG.log(*parts)",
+        'LOG.info("Saved {}".format(name))',
+        'LOG.info("Saved " + name)',
+        'LOG.info(f"Saved {name}")',
+        "LOG.info(b'Saved')",
+        "other.LOG.info(name)",
+        "logging.info(name)",
+        'logging.getLogger("lumara").info(name)',
+        "getLogger(__name__).info(name)",
+    ],
+)
+def test_log_message_must_be_literal_text(tmp_path: Path, call: str) -> None:
+    """A message that is not plain text could hold customer data."""
+    assert plant(tmp_path, f"{FUTURE_IMPORT}def f(name):\n    {call}\n") == [
+        "ui/planted.py:3: log message must be literal text; pass values as arguments"
+    ]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "logger = logging.getLogger(__name__)",
+        "self.log = logging.getLogger(__name__)",
+        "LOG = logging.getLogger(name)",
+        'LOG = logging.getLogger("lumara")',
+        "LOG = logging.getLogger()",
+        "LOG: logging.Logger = logging.getLogger(__name__)",
+        "print(log := logging.getLogger(__name__))",
+    ],
+)
+def test_logger_must_be_created_in_one_way(tmp_path: Path, line: str) -> None:
+    """Under another name, the messages would not be checked."""
+    assert plant(tmp_path, f"{FUTURE_IMPORT}{line}\n") == [
+        "ui/planted.py:2: create a logger only with LOG = logging.getLogger(__name__)"
+    ]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "LOG = logging.getLogger(__name__)",
+        'LOG.info("Saved %s", record_id)',
+        'LOG.info("Saved " "%s", record_id)',
+        'LOG.log(logging.INFO, "Saved %s", record_id)',
+        'LOG.info(msg="Started")',
+        "LOG.setLevel(level)",
+        'logging.getLogger("lumara").addHandler(handler)',
+        "math.log(value)",
+        "parser.error(text)",
+    ],
+)
+def test_allowed_logging_code_passes(tmp_path: Path, line: str) -> None:
+    """Literal messages pass, and so do calls that do not write to a log."""
+    assert plant(tmp_path, f"{FUTURE_IMPORT}{line}\n") == []
+
+
 # --- Imports between layers --------------------------------------------------------------
 
 UNCHECKABLE = "has an import that cannot be checked; write the full name as plain text"

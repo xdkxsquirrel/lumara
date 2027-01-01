@@ -133,3 +133,14 @@ Append-only log of completed tasks, architectural decisions, public interfaces, 
   * `AppSettings`, `LogLevel`, `LoadedSettings`, `SettingsProblem`, `SettingsError`, `parse_settings(values)`, `settings_values(settings)`
   * `SettingsStore` in `lumara.engine.ports.settings`, implemented by `JsonSettingsStore(path)`
   * A new setting needs a default in `AppSettings`, a line in `parse_settings` and `settings_values`, and a sample in `FIELD_SAMPLES`, or the tests fail.
+
+### Issue #15 — Log lines without customer data
+* **Date:** 2026-12-31
+* **Changes:**
+  * Added `src/lumara/adapters/runtime/log_format.py`. It shows record IDs, whole numbers, enum members, and error types, and hides every other value. Errors are described by type, file name, line, and function, without their text.
+  * Turned on the Ruff `G` rules, which refuse log messages built from values.
+  * Added `check_log_messages` to `tests/shape_checks.py`. Log messages must be literal text, and a logger is created only with `LOG = logging.getLogger(__name__)`.
+  * Added `tests/test_log_format.py`.
+* **Public Interfaces / Targets Available:**
+  * `SafeFormatter` and `safe_value(value)` in `lumara.adapters.runtime.log_format`
+  * Use `%s` for every argument and `%d` only for whole numbers. Any other value with a number format gives `<arguments do not fit>`.

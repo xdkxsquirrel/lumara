@@ -22,6 +22,20 @@ MAX_NESTING = 3
 # Records live in the engine. Screens may keep changing state in a dataclass.
 RECORD_LAYER = "engine/"
 
+# The only way to create a logger for messages. Other names would not be checked.
+LOGGER_LINE = "LOG = logging.getLogger(__name__)"
+# Where each logging call takes its message. `log` takes the level first.
+LOG_MESSAGE_POSITIONS = {
+    "debug": 0,
+    "info": 0,
+    "warning": 0,
+    "error": 0,
+    "exception": 0,
+    "critical": 0,
+    "fatal": 0,
+    "log": 1,
+}
+
 FunctionNode = ast.FunctionDef | ast.AsyncFunctionDef
 Problem = tuple[int, str]
 
@@ -193,12 +207,55 @@ def check_frozen_records(module: SourceModule) -> Iterator[Problem]:
             yield node.lineno, f"dataclass {node.name} needs frozen=True"
 
 
+def last_name(node: ast.AST) -> str | None:
+    """Return the last part of a name, such as `getLogger` for `logging.getLogger`."""
+    return getattr(node, "attr", None) or getattr(node, "id", None)
+
+
+def is_new_logger(node: ast.AST | None) -> bool:
+    """Return True for a call to `getLogger`."""
+    return isinstance(node, ast.Call) and last_name(node.func) == "getLogger"
+
+
+def is_unchecked_logger(node: ast.AST) -> bool:
+    """Return True when a logger is stored in any way except `LOGGER_LINE`."""
+    if not isinstance(node, ast.Assign | ast.AnnAssign | ast.NamedExpr):
+        return False
+    return is_new_logger(node.value) and ast.unparse(node) != LOGGER_LINE
+
+
+def is_log_call(node: ast.Call) -> bool:
+    """Return True for a call that writes a log message."""
+    if not isinstance(node.func, ast.Attribute) or node.func.attr not in LOG_MESSAGE_POSITIONS:
+        return False
+    logger = node.func.value
+    return last_name(logger) in {"LOG", "logging"} or is_new_logger(logger)
+
+
+def has_literal_message(node: ast.Call) -> bool:
+    """Return True when the message of a log call is plain text in the source code."""
+    position = LOG_MESSAGE_POSITIONS[last_name(node.func) or ""]
+    messages = [word.value for word in node.keywords if word.arg == "msg"]
+    messages += node.args[position : position + 1]
+    return any(isinstance(item, ast.Constant) and isinstance(item.value, str) for item in messages)
+
+
+def check_log_messages(module: SourceModule) -> Iterator[Problem]:
+    """Find log messages that could hold customer data, and loggers that escape this check."""
+    for node in ast.walk(module.tree):
+        if isinstance(node, ast.Call) and is_log_call(node) and not has_literal_message(node):
+            yield node.lineno, "log message must be literal text; pass values as arguments"
+        elif is_unchecked_logger(node):
+            yield node.lineno, f"create a logger only with {LOGGER_LINE}"
+
+
 CHECKS: tuple[Callable[[SourceModule], Iterator[Problem]], ...] = (
     check_function_size,
     check_nesting,
     check_module_size,
     check_annotations_import,
     check_frozen_records,
+    check_log_messages,
 )
 
 

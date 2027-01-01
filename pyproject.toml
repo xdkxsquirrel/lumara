@@ -47,6 +47,8 @@ select = [
     "PLR0912",
     "PLR0913",
     "D",
+    # Values in a log message must be arguments, so that SafeFormatter can hide them.
+    "G",
 ]
 # Magic methods and __init__ are described by their class docstring.
 ignore = ["D105", "D107"]
