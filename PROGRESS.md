@@ -92,3 +92,14 @@ Append-only log of completed tasks, architectural decisions, public interfaces, 
 * **Public Interfaces / Targets Available:**
   * `shape_checks.find_shape_violations(package_root) -> list[str]`. It raises `ValueError` when the folder holds no Python files.
   * `shape_checks.load_module(path, package_root) -> SourceModule` for other checks that read parsed source.
+
+### Issue #5 — Guardrails for imports between layers
+* **Date:** 2026-12-31
+* **Changes:**
+  * Added `tests/layer_checks.py`. It reads parsed code and checks relative, multi-line, conditional, and dynamic imports, which `scripts/check-boundary` can miss.
+  * The engine may use only the standard library. Only `app.py` may import `lumara.adapters`.
+  * Extended `tests/test_architecture_guardrails.py` with planted imports for every layer, and a test that keeps these rules in step with `.ai/boundary-rules.json`.
+* **Public Interfaces / Targets Available:**
+  * `layer_checks.LAYER_RULES`. A new folder or file directly under `src/lumara/` needs an entry, or the tests fail.
+  * `layer_checks.ENGINE_ALLOWED_THIRD_PARTY`. An outside package in the engine needs an entry and a reason.
+  * `layer_checks.find_layer_violations(package_root) -> list[str]` and `shape_checks.load_package(package_root)`

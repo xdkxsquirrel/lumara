@@ -70,6 +70,18 @@ def load_module(path: Path, package_root: Path) -> SourceModule:
     )
 
 
+def load_package(package_root: Path) -> list[SourceModule]:
+    """Load every Python file under a folder, in a fixed order.
+
+    Raises:
+        ValueError: If the folder holds no Python files, because a wrong path must not pass.
+    """
+    paths = sorted(package_root.rglob("*.py"))
+    if not paths:
+        raise ValueError(f"No Python files found under {package_root}")
+    return [load_module(path, package_root) for path in paths]
+
+
 def code_line_numbers(module: SourceModule) -> set[int]:
     """Return the numbers of all lines that hold code.
 
@@ -202,13 +214,9 @@ def find_shape_violations(package_root: Path) -> list[str]:
     Raises:
         ValueError: If the folder holds no Python files, because a wrong path must not pass.
     """
-    paths = sorted(package_root.rglob("*.py"))
-    if not paths:
-        raise ValueError(f"No Python files found under {package_root}")
-    modules = [load_module(path, package_root) for path in paths]
     return [
         f"{module.path}:{line}: {problem}"
-        for module in modules
+        for module in load_package(package_root)
         for check in CHECKS
         for line, problem in check(module)
     ]
