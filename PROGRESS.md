@@ -274,3 +274,14 @@ Append-only log of completed tasks, architectural decisions, public interfaces, 
   * `lumara.ui.styles`: the style `Accent.TButton` for the main button of a screen, and `mix(color, other, share)`
   * `lumara.adapters.runtime.display`: `use_full_resolution()` before the first window, and `paint_title_bar(window_id, dark)`
   * New windows need no call. They get their colors and title bar by themselves.
+
+### Issue #38 — Messages about errors
+* **Date:** 2027-01-01
+* **Changes:**
+  * Added `src/lumara/ui/errors.py`. An error in a click, a key press, or a timer is logged without private text, and the user gets a message. The window keeps working.
+  * Messages open one after the other. An error that a timer repeats is shown once, and again only after ten seconds without it. The log gets every one.
+  * Added `tests/test_errors.py`. `tests/hidden_desktop.py` keeps all test windows on a desktop that nobody sees.
+* **Public Interfaces / Targets Available:**
+  * `lumara.ui.errors.ErrorReporter(root, log_path)` with `install()` and `show_problem(title, message)`. The call returns at once, and the message opens a moment later.
+  * `lumara.ui.errors.show_startup_problem(message)` for a problem before the main window exists. It waits for the user.
+  * Let unexpected errors pass, and do not catch them in a screen. Use `show_problem` for a problem that the user can solve.
