@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+import json
+import re
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 import pytest
 
+from layer_checks import find_layer_violations
 from shape_checks import find_shape_violations
 
-PACKAGE_ROOT = Path(__file__).resolve().parents[1] / "src" / "lumara"
+REPO_ROOT = Path(__file__).resolve().parents[1]
+PACKAGE_ROOT = REPO_ROOT / "src" / "lumara"
 
 # Every planted module starts with these lines, so its own code starts on line 2.
 FUTURE_IMPORT = "from __future__ import annotations\n"
@@ -42,24 +46,36 @@ def nested_blocks(kinds: Sequence[str]) -> str:
     return "\n".join(["async def f(x):", *indent(body)]) + "\n"
 
 
-def plant(root: Path, source: str, path: str = "ui/planted.py") -> list[str]:
+def plant(
+    root: Path,
+    source: str,
+    path: str = "ui/planted.py",
+    check: Callable[[Path], list[str]] = find_shape_violations,
+) -> list[str]:
     """Write one module into a package folder and return the violations found there."""
     target = root / path
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(source, encoding="utf-8")
-    return find_shape_violations(root)
+    return check(root)
 
 
-def test_lumara_obeys_every_shape_limit() -> None:
+CHECKS = [find_shape_violations, find_layer_violations]
+
+
+@pytest.mark.parametrize("check", CHECKS)
+def test_lumara_obeys_every_rule(check: Callable[[Path], list[str]]) -> None:
     """The real package has no violations."""
-    assert find_shape_violations(PACKAGE_ROOT) == []
+    assert check(PACKAGE_ROOT) == []
 
 
+@pytest.mark.parametrize("check", CHECKS)
 @pytest.mark.parametrize("folder", [".", "missing"])
-def test_folder_without_python_files_is_an_error(tmp_path: Path, folder: str) -> None:
+def test_folder_without_python_files_is_an_error(
+    tmp_path: Path, folder: str, check: Callable[[Path], list[str]]
+) -> None:
     """An empty or missing folder raises an error instead of passing."""
     with pytest.raises(ValueError, match="No Python files found"):
-        find_shape_violations(tmp_path / folder)
+        check(tmp_path / folder)
 
 
 # --- Function size -----------------------------------------------------------------------
@@ -208,3 +224,167 @@ def test_frozen_dataclass_passes(tmp_path: Path, decorator: str) -> None:
     """A literal `frozen=True` passes in both import styles."""
     source = f"{FUTURE_IMPORT}{decorator}\nclass Customer:\n    name: str\n"
     assert plant(tmp_path, source, "engine/customer.py") == []
+
+
+# --- Imports between layers --------------------------------------------------------------
+
+UNCHECKABLE = "has an import that cannot be checked; write the full name as plain text"
+
+
+def boundary_libraries(boundary_name: str) -> list[str]:
+    """Return the outside libraries that .ai/boundary-rules.json forbids for one boundary."""
+    config = json.loads((REPO_ROOT / ".ai" / "boundary-rules.json").read_text(encoding="utf-8"))
+    (boundary,) = [item for item in config["boundaries"] if item["name"] == boundary_name]
+    libraries: list[str] = []
+    for rule in boundary["forbiddenPatterns"]:
+        # Patterns for outside libraries look like `(from|import)\s+(first|second)\b`.
+        found = re.fullmatch(r"\^\\s\*\(from\|import\)\\s\+\(([\w|]+)\)\\b", rule["pattern"])
+        libraries.extend(found.group(1).split("|") if found else [])
+    return libraries
+
+
+@pytest.mark.parametrize(
+    ("path", "source", "problem"),
+    [
+        ("engine/a.py", "import os, sqlite3", "1: engine must not import sqlite3"),
+        (
+            "engine/a.py",
+            "from lumara import (\n    adapters,\n)",
+            "1: engine must not import lumara.adapters",
+        ),
+        (
+            "engine/a.py",
+            'import importlib\nimportlib.import_module("sqlite3")',
+            "2: engine must not import sqlite3",
+        ),
+        (
+            "engine/a.py",
+            '__import__("lumara.adapters")',
+            "1: engine must not import lumara.adapters",
+        ),
+        ("engine/a.py", "import socket", "1: engine must not import socket"),
+        ("engine/a.py", "import urllib.request", "1: engine must not import urllib.request"),
+        ("engine/a.py", "from urllib import request", "1: engine must not import urllib.request"),
+        (
+            "adapters/a.py",
+            "from lumara.ui import theme",
+            "1: adapters must not import lumara.ui.theme",
+        ),
+        ("adapters/a.py", "import lumara.app", "1: adapters must not import lumara.app"),
+    ],
+)
+def test_imports_missed_by_the_boundary_script_are_reported(
+    tmp_path: Path, path: str, source: str, problem: str
+) -> None:
+    """Every import known to slip past scripts/check-boundary is caught here."""
+    assert plant(tmp_path, source, path, find_layer_violations) == [f"{path}:{problem}"]
+
+
+@pytest.mark.parametrize(
+    ("path", "source", "problem"),
+    [
+        ("engine/a.py", "from ..ui import theme", "engine must not import lumara.ui.theme"),
+        ("engine/a.py", "from .. import adapters", "engine must not import lumara.adapters"),
+        ("engine/__init__.py", "from .. import ui", "engine must not import lumara.ui"),
+        ("engine/m/__init__.py", "from ... import ui", "engine must not import lumara.ui"),
+        ("engine/a.py", "from .... import x", f"engine {UNCHECKABLE}"),
+        (
+            "engine/a.py",
+            "import requests",
+            "engine may use only the standard library, not requests",
+        ),
+        ("engine/a.py", "import lumara", "engine must import the exact layer"),
+        ("adapters/a.py", "import lumara", "adapters must import the exact layer"),
+        ("adapters/a.py", "from tkinter import ttk", "adapters must not import tkinter.ttk"),
+        ("ui/a.py", "import lumara", "ui must import the exact layer"),
+        ("ui/a.py", "from http import client", "ui must not import http.client"),
+        ("ui/a.py", "from lumara import *", "ui must not import lumara.*"),
+        ("__main__.py", "import lumara.engine", "__main__ must not import lumara.engine"),
+        ("__init__.py", "from . import engine", "__init__ must not import lumara.engine"),
+        ("packs/a.py", "", "packs has no import rule; add an entry to LAYER_RULES"),
+        ("helpers.py", "", "helpers has no import rule; add an entry to LAYER_RULES"),
+    ],
+)
+def test_forbidden_import_is_reported(tmp_path: Path, path: str, source: str, problem: str) -> None:
+    """Relative, outside, and unnamed imports follow the same rules in every layer."""
+    (violation,) = plant(tmp_path, source, path, find_layer_violations)
+    assert violation.startswith(f"{path}:1: {problem}")
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "if TYPE_CHECKING:\n    from lumara.adapters import database",
+        "def load():\n    from lumara.adapters import database",
+        "import lumara.engine\nlumara.adapters.database.connect()",
+    ],
+    ids=["type-checking", "inside-function", "through-package-name"],
+)
+def test_hidden_use_of_adapters_is_reported(tmp_path: Path, source: str) -> None:
+    """A screen cannot reach the adapters through a less visible import."""
+    (violation,) = plant(tmp_path, source, "ui/a.py", find_layer_violations)
+    assert violation.startswith("ui/a.py:2: ui must not import lumara.adapters")
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        "import_module(name)",
+        'importlib.import_module(f"lumara.{name}")',
+        'import_module(".database", package="lumara.adapters")',
+        "__import__(name=module)",
+        "import_module()",
+    ],
+)
+def test_dynamic_import_without_plain_name_is_reported(tmp_path: Path, call: str) -> None:
+    """A dynamic import that cannot be read is a violation, not a pass."""
+    assert plant(tmp_path, call, "ui/a.py", find_layer_violations) == [
+        f"ui/a.py:1: ui {UNCHECKABLE}"
+    ]
+
+
+@pytest.mark.parametrize("path", ["engine/a.py", "ui/a.py", "__main__.py", "__init__.py"])
+def test_only_app_may_import_adapters(tmp_path: Path, path: str) -> None:
+    """Every layer except the composition root is refused."""
+    source = "from lumara.adapters import database"
+    assert plant(tmp_path, source, "app.py", find_layer_violations) == []
+    assert len(plant(tmp_path, source, path, find_layer_violations)) == 1
+
+
+@pytest.mark.parametrize(
+    ("layer", "library"),
+    [
+        (layer, library)
+        for layer in ("engine", "ui")
+        for library in boundary_libraries(f"{layer}-isolation")
+    ],
+)
+def test_libraries_in_boundary_rules_are_refused_here_too(
+    tmp_path: Path, layer: str, library: str
+) -> None:
+    """The two sets of rules cannot drift apart."""
+    path = f"{layer}/a.py"
+    assert len(plant(tmp_path, f"import {library}", path, find_layer_violations)) == 1
+
+
+@pytest.mark.parametrize(
+    ("path", "source"),
+    [
+        ("ui/a.py", "import tkinter\nfrom lumara.engine import cases\nfrom . import theme"),
+        ("ui/a.py", "import http_tools\nimport urllib.parse"),
+        ("adapters/a.py", "import sqlite3, sqlalchemy\nfrom lumara.engine.ports import Clock"),
+        ("app.py", "import tkinter, sqlite3\nimport lumara\nfrom lumara import adapters, ui"),
+        ("app.py", "import_module(name)"),
+        ("__main__.py", "from lumara.app import main"),
+        ("engine/a.py", "import datetime\nfrom . import adapters"),
+        # The same text reaches lumara.engine here and lumara itself in engine/a.py.
+        ("engine/m/__init__.py", "from .. import adapters"),
+        *(
+            (path, "from lumara import __version__")
+            for path in ("engine/a.py", "adapters/a.py", "ui/a.py", "app.py", "__main__.py")
+        ),
+    ],
+)
+def test_allowed_imports_pass(tmp_path: Path, path: str, source: str) -> None:
+    """Each layer can use what its rule allows."""
+    assert plant(tmp_path, source, path, find_layer_violations) == []
