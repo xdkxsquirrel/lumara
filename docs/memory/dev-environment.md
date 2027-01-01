@@ -18,6 +18,7 @@ updated: 2027-01-01
 - **CI on Windows:** Put one command in each workflow step. A PowerShell step reports only its last command's exit code, so an earlier failure in the same step is hidden.
 - **Console encoding:** Use `python -X utf8` when a script prints non-ASCII text to a Windows console.
 - **Tkinter tests:** Create one hidden root per test and destroy it afterwards. Keep logic in presenters so most tests need no window.
+- **Work in the background:** Use `WorkerController` in `ui/worker.py`, never `ThreadPoolExecutor`. Python waits for the threads of an executor, so a stuck job would keep Lumara running after its window has closed. Do not raise `MAX_THREADS` without measuring: four jobs that calculated in Python froze a window for up to 0.6 seconds.
 - **SQLite location:** WAL mode does not work on network drives. Keep the database on a local disk until the remote database milestones.
 - **SQLite transactions:** Use `Database` in `adapters/database/connection.py`, never `create_engine` or `sqlite3.connect` directly. With the default settings, tables from a failed transaction stay behind. With a plain `BEGIN`, a read followed by a write fails at once when another window has saved in between.
 - **SQLite on a full disk:** SQLite undoes the whole transaction by itself. Code that handles the error and goes on would save its later changes without the earlier ones, and get no error. `Database` refuses everything after that point.
