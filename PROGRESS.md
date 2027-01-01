@@ -144,3 +144,14 @@ Append-only log of completed tasks, architectural decisions, public interfaces, 
 * **Public Interfaces / Targets Available:**
   * `SafeFormatter` and `safe_value(value)` in `lumara.adapters.runtime.log_format`
   * Use `%s` for every argument and `%d` only for whole numbers. Any other value with a number format gives `<arguments do not fit>`.
+
+### Issue #16 — Log files of limited size, and unexpected errors
+* **Date:** 2026-12-31
+* **Changes:**
+  * Added `src/lumara/adapters/runtime/log_files.py`. Lumara's messages go to `lumara.log`, and five older files of at most 1 MB are kept. Messages from other libraries are left out.
+  * No line is lost while another program has a log file open, or while several Lumara windows write to the same one. The file may then grow past 1 MB until the other program closes it.
+  * An unexpected error in any thread is recorded by type and place. Ctrl+C and a normal exit are not.
+  * Added `tests/test_log_files.py`. It runs real programs that end with an error, and holds real files open.
+* **Public Interfaces / Targets Available:**
+  * `start_logging(logs_dir, level)` and `stop_logging()` in `lumara.adapters.runtime.log_files`. The folder must exist, and `start_logging` raises `OSError` when the file cannot be opened.
+  * A new `LogLevel` needs an entry in `PYTHON_LEVELS`, or a test fails.
