@@ -14,7 +14,7 @@ from pathlib import Path
 from sqlalchemy import Connection, Inspector, Integer, MetaData, Table, Text, inspect
 
 from fakes import FixedClock
-from lumara.adapters.database.columns import UtcTimestamp, UuidText
+from lumara.adapters.database.columns import ChoiceText, UtcTimestamp, UuidText, YesNo
 from lumara.adapters.database.connection import Database
 from lumara.adapters.database.upgrades import FINISHED_UPGRADES, Upgrade, upgrade_database
 
@@ -26,7 +26,7 @@ STANDARD_COLUMNS = {
     "row_version": Integer,
 }
 # Types that SQLite accepts in a strict table and that read back exactly as saved.
-ALLOWED_TYPES = (UuidText, UtcTimestamp, Text, Integer)
+ALLOWED_TYPES = (UuidText, UtcTimestamp, ChoiceText, YesNo, Text, Integer)
 
 
 def find_table_problems(metadata: MetaData, record_tables: Mapping[type, Table]) -> list[str]:

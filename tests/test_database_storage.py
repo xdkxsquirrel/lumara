@@ -38,10 +38,11 @@ def storage_fixture(tmp_path: Path) -> Iterator[SqlStorage]:
     "use",
     [
         lambda work: work.get(Unknown, UUID(int=1)),
+        lambda work: work.find(Unknown, text="Jane Example"),
         lambda work: work.add(Unknown("Jane Example")),
         lambda work: work.save(Stored(UUID(int=1), Unknown("Jane Example"), START, START, 1)),
     ],
-    ids=["get", "add", "save"],
+    ids=["get", "find", "add", "save"],
 )
 def test_record_without_a_table_is_a_mistake(
     use: Callable[[WriteTransaction], object], storage: SqlStorage

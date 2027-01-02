@@ -129,8 +129,9 @@ def correct(storage: Storage, person: Stored[Person]) -> str:
     with storage.write() as work:
         added: Stored[Person] = work.add(Person())
         saved: Stored[Person] = work.save(work.get(Person, added.id))
+        again: list[Stored[Person]] = work.find(Person, name="", age=None)
     with storage.read() as view:
-        return view.get(Person, saved.id).value.name + person.value.name
+        return view.get(Person, saved.id).value.name + view.find(Person)[0].value.name
 
 
 def wrong(storage: Storage, person: Stored[Person]) -> None:
@@ -138,6 +139,8 @@ def wrong(storage: Storage, person: Stored[Person]) -> None:
         view.save(person)  # attr-defined
         view.add(Person())  # attr-defined
         company: Stored[Company] = view.get(Person, person.id)  # arg-type
+        companies: list[Stored[Company]] = view.find(Person)  # arg-type
+        view.find(Person, "name")  # call-arg
 """
 
 

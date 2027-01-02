@@ -14,7 +14,7 @@ import pytest
 from fakes import START, FixedClock
 from lumara.engine.ports.storage import Storage
 from lumara.engine.records import RecordNotFoundError, StaleRecordError, StorageError, Stored
-from storage_samples import DATABASES, Note, OpenWindow, Person
+from storage_samples import DATABASES, Group, Note, OpenWindow, Person
 
 ONE_DAY = timedelta(days=1)
 PRIVATE = "Jane Example"
@@ -79,15 +79,19 @@ def load(storage: Storage, record_id: UUID) -> Stored[Person]:
         Person("", "", -1),
         Person("  two\nlines\t ", "'; DROP TABLE person; --", 9_007_199_254_740_993),
         Person("Other zone", last_visit=START.astimezone(timezone(timedelta(hours=-6)))),
+        Person("Choices", group=Group.PARTNER, is_active=False),
     ],
-    ids=["full", "empty-fields", "empty-text", "unusual-text", "other-zone"],
+    ids=["full", "empty-fields", "empty-text", "unusual-text", "other-zone", "choices"],
 )
 def test_record_is_loaded_as_it_was_added(value: Person, storage: Storage) -> None:
     """Empty text and a missing value stay different, and no character is lost."""
     added = add(storage, value)
     assert added == Stored(added.id, value, START, START, 1)
     assert isinstance(added.id, UUID)
-    assert load(storage, added.id) == added
+    loaded = load(storage, added.id)
+    assert loaded == added
+    # 1 and True are equal, so the comparison above does not notice a number.
+    assert type(loaded.value.is_active) is bool
 
 
 def test_equal_records_get_different_ids(storage: Storage) -> None:
@@ -137,6 +141,121 @@ def test_records_stay_after_closing(open_window: OpenWindow) -> None:
         assert view.get(Note, note.id) == note
 
 
+# --- Finding records -----------------------------------------------------------------------
+
+
+@pytest.fixture(name="people")
+def people_fixture(storage: Storage, clock: FixedClock) -> dict[str, Stored[Person]]:
+    """Save some people on different days, and return them by name."""
+    people = [
+        Person("Zoë", "123", 1, START),
+        Person("Adam", None, 2, None, Group.PARTNER),
+        Person("Mia", "123", 2, None, Group.PARTNER, is_active=False),
+        Person("zoë", "", 0),
+    ]
+    saved = {}
+    for person in people:
+        saved[person.name] = add(storage, person)
+        clock.move_forward(ONE_DAY)
+    add(storage, Note(saved["Adam"].id, "Zoë"))
+    return saved
+
+
+@pytest.mark.parametrize(
+    ("values", "names"),
+    [
+        ({"name": "Zoë"}, ["Zoë"]),
+        ({"phone": "123"}, ["Zoë", "Mia"]),
+        ({"visits": 2}, ["Adam", "Mia"]),
+        ({"last_visit": START.astimezone(timezone(timedelta(hours=-6)))}, ["Zoë"]),
+        ({"group": Group.PARTNER}, ["Adam", "Mia"]),
+        ({"is_active": True}, ["Zoë", "Adam", "zoë"]),
+        ({"is_active": False}, ["Mia"]),
+        ({"group": Group.PARTNER, "is_active": True}, ["Adam"]),
+        ({"phone": "123", "visits": 2, "group": Group.PARTNER}, ["Mia"]),
+        ({"phone": None}, ["Adam"]),
+        ({"phone": ""}, ["zoë"]),
+        ({"phone": None, "name": "Zoë"}, []),
+        ({"name": "Zo"}, []),
+        ({"name": "Zo%"}, []),
+        ({"name": "' OR 1=1 --"}, []),
+        ({}, ["Zoë", "Adam", "Mia", "zoë"]),
+    ],
+    ids=str,
+)
+def test_find_returns_exactly_the_matching_records(
+    values: dict[str, object], names: list[str], storage: Storage, people: dict[str, Stored[Person]]
+) -> None:
+    """The oldest one is first, and everything about a record is there."""
+    with storage.read() as view:
+        found = view.find(Person, **values)
+    assert found == [people[name] for name in names]
+
+
+def test_find_uses_the_kind_of_record(storage: Storage, people: dict[str, Stored[Person]]) -> None:
+    """A link to another record can be searched for."""
+    with storage.read() as view:
+        notes = view.find(Note, person_id=people["Adam"].id)
+        assert [note.value.body for note in notes] == ["Zoë"]
+        assert view.find(Note, person_id=people["Mia"].id) == []
+
+
+def test_found_records_from_the_same_moment_have_a_fixed_order(storage: Storage) -> None:
+    """A list does not change its order when it is opened again."""
+    with storage.write() as work:
+        # With ten records, the order of saving is the order of the IDs in 1 of 3.6 million cases.
+        added = [work.add(Person(f"Person {number}")) for number in range(10)]
+    with storage.read() as view:
+        assert view.find(Person) == sorted(added, key=lambda person: str(person.id))
+
+
+def test_changed_record_keeps_its_place(
+    storage: Storage, people: dict[str, Stored[Person]]
+) -> None:
+    """The order is that of the first save, and only the new value is found."""
+    changed = save(storage, people["Zoë"], phone="456")
+    with storage.read() as view:
+        assert view.find(Person)[0] == changed
+        assert view.find(Person, phone="456") == [changed]
+        assert view.find(Person, phone="123") == [people["Mia"]]
+
+
+def test_block_finds_its_own_changes(storage: Storage, other: Storage) -> None:
+    """A service can check whether a name is taken before it saves another one."""
+    with storage.write() as work:
+        assert work.find(Person, name="New") == []
+        added = work.add(Person("New"))
+        assert work.find(Person, name="New") == [added]
+        with other.read() as view:
+            assert view.find(Person, name="New") == []
+
+
+@pytest.mark.parametrize(
+    ("values", "message"),
+    [
+        ({"nmae": PRIVATE}, "Person has no field nmae"),
+        ({"id": uuid4()}, "Person has no field id"),
+        ({"created_at": START}, "Person has no field created_at"),
+        ({"name": "Name", "nmae": PRIVATE}, "Person has no field nmae"),
+        ({"name": 424_242}, "Person.name cannot be of type int"),
+        ({"name": None}, "Person.name cannot be of type NoneType"),
+        ({"visits": "424242"}, "Person.visits cannot be of type str"),
+        ({"last_visit": "2026-07-01"}, "Person.last_visit cannot be of type str"),
+        ({"group": "customer"}, "Person.group cannot be of type str"),
+        ({"is_active": 1}, "Person.is_active cannot be of type int"),
+    ],
+    ids=lambda value: value if isinstance(value, str) else "",
+)
+def test_search_that_can_never_match_is_a_mistake(
+    values: dict[str, object], message: str, storage: Storage
+) -> None:
+    """An empty list would look as if there were no such record."""
+    with pytest.raises(TypeError) as raised, storage.read() as view:
+        view.find(Person, **values)
+    # The message is complete, so it does not repeat the value.
+    assert str(raised.value) == message
+
+
 # --- Two people ----------------------------------------------------------------------------
 
 
@@ -176,6 +295,8 @@ def test_open_block_keeps_its_view(storage: Storage, other: Storage) -> None:
         assert view.get(Person, opened.id) == opened
         saved = save(other, opened, name="New")
         assert view.get(Person, opened.id) == opened
+        assert view.find(Person, name="Name") == [opened]
+        assert view.find(Person, name="New") == []
     assert load(storage, opened.id) == saved
 
 

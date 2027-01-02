@@ -1,6 +1,7 @@
 """How services save and load business records, whichever database holds them.
 
-Every problem is reported as a `StorageError`. Lists and searches have their own ports.
+Every problem is reported as a `StorageError`. `find` is meant for exact values and short lists.
+Long lists, sorting, and searches get ports of their own.
 """
 
 from __future__ import annotations
@@ -26,6 +27,26 @@ class ReadTransaction(Protocol):
 
         Raises:
             RecordNotFoundError: If there is no such record.
+        """
+        ...
+
+    def find(self, kind: type[ValueT], /, **fields: object) -> list[Stored[ValueT]]:
+        """Return every record that has exactly these values, such as `find(User, username="jane")`.
+
+        This is for a few records. A list that can grow long needs pages, and so its own port.
+
+        Args:
+            kind: The dataclass of the business record.
+            **fields: The value of each field that must match. None finds the records without a
+                value in an optional field. Without any field, all records of this kind match.
+
+        Returns:
+            The records in the order in which they were first saved. Those from the same moment
+            are in the order of their IDs.
+
+        Raises:
+            TypeError: If the dataclass has no such field, or the field cannot have this value.
+                This is a mistake in Lumara, which an empty list would hide.
         """
         ...
 

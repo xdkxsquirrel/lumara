@@ -423,3 +423,14 @@ Append-only log of completed tasks, architectural decisions, public interfaces, 
 * **Public Interfaces / Targets Available:**
   * `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/smoke-exe.ps1 -HidePython`
   * Download: see "Download the Newest Build" in `README.md`
+
+### Issue #61 — Finding records by a field
+* **Date:** 2027-01-01
+* **Changes:**
+  * Added `find` to the `Storage` port and to `SqlStorage`. It returns every record with exactly the given values, always in the order of the first save.
+  * A field that does not exist, or a value of another type, raises `TypeError`. SQLite would otherwise find nothing, or convert the value: a search for the text "12" would find the number 12.
+  * Added two column types to `src/lumara/adapters/database/columns.py`, for a choice such as a role and for yes/no.
+  * The made-up people in `tests/storage_samples.py` have a choice and a yes/no field, so the storage contract covers both.
+* **Public Interfaces / Targets Available:**
+  * `ReadTransaction.find(kind, **fields) -> list[Stored]`, such as `find(User, username="jane")`. None finds an empty optional field. It also works in a write transaction. It is for short lists only.
+  * `ChoiceText(choices)` and `YesNo` in `lumara.adapters.database.columns`. Each value of the enum must be text.

@@ -6,17 +6,31 @@ from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, closing, contextmanager
 from dataclasses import dataclass
 from datetime import datetime
+from enum import Enum
 from pathlib import Path
 from uuid import UUID
 
 from sqlalchemy import Column, ForeignKey, Integer, MetaData, Text
 
-from lumara.adapters.database.columns import UtcTimestamp, UuidText, record_table
+from lumara.adapters.database.columns import (
+    ChoiceText,
+    UtcTimestamp,
+    UuidText,
+    YesNo,
+    record_table,
+)
 from lumara.adapters.database.connection import Database
 from lumara.adapters.database.storage import SqlStorage
 from lumara.adapters.database.tables import NAMING_RULE
 from lumara.engine.ports.clock import Clock
 from lumara.engine.ports.storage import Storage
+
+
+class Group(Enum):
+    """Why someone is in the list."""
+
+    CUSTOMER = "customer"
+    PARTNER = "partner"
 
 
 @dataclass(frozen=True)
@@ -27,6 +41,8 @@ class Person:
     phone: str | None = None
     visits: int = 0
     last_visit: datetime | None = None
+    group: Group = Group.CUSTOMER
+    is_active: bool = True
 
 
 @dataclass(frozen=True)
@@ -46,6 +62,8 @@ RECORD_TABLES = {
         Column("phone", Text),
         Column("visits", Integer, nullable=False),
         Column("last_visit", UtcTimestamp),
+        Column("group", ChoiceText(Group), nullable=False),
+        Column("is_active", YesNo, nullable=False),
     ),
     Note: record_table(
         "note",

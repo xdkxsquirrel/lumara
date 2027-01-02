@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from enum import Enum
 from typing import Any
 
 import pytest
@@ -25,7 +26,13 @@ from sqlalchemy import (
 )
 
 from database_checks import find_schema_differences, find_table_problems
-from lumara.adapters.database.columns import UtcTimestamp, UuidText, record_table
+from lumara.adapters.database.columns import (
+    ChoiceText,
+    UtcTimestamp,
+    UuidText,
+    YesNo,
+    record_table,
+)
 from lumara.adapters.database.tables import METADATA, NAMING_RULE, RECORD_TABLES
 from lumara.adapters.database.upgrades import UPGRADES
 
@@ -142,6 +149,20 @@ def test_wrong_standard_column_is_reported(column: Column[Any], problem: str) ->
     found = problems_by_hand(lambda parts: parts.update({column.name: column}))
     assert len(found) == 1
     assert found[0].startswith(f"note: {problem}")
+
+
+class Size(Enum):
+    """A made-up choice."""
+
+    SMALL = "small"
+
+
+@pytest.mark.parametrize(
+    "column_type", [UuidText(), UtcTimestamp(), ChoiceText(Size), YesNo(), Integer()], ids=repr
+)
+def test_allowed_column_type_is_accepted(column_type: Any) -> None:
+    """These are the types that read back exactly as saved."""
+    assert problems_by_hand(lambda parts: parts.update(text=Column("text", column_type))) == []
 
 
 @pytest.mark.parametrize(

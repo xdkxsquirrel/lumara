@@ -2,7 +2,7 @@
 
 * **Status:** Accepted
 * **Date:** 2026-12-31
-* **Related Tasks / PRs:** `#23`, used by `#27` and `#28`
+* **Related Tasks / PRs:** `#23`, used by `#27` and `#28`. `#61` added `find`
 
 ## Context
 Lumara starts with a local SQLite database and moves to a shared PostgreSQL database in Milestones 74 to 82. Services must not notice the move. Two people will then edit the same customer, and a silent overwrite would lose the work of one of them. Later milestones add more than a dozen kinds of record, and some changes must be saved together, such as a customer change and its entry in the change history (Milestone 22).
@@ -12,7 +12,8 @@ Lumara starts with a local SQLite database and moves to a shared PostgreSQL data
 * **Storage wraps them in `Stored`**, which adds the ID, the two times, and `row_version`.
 * **`row_version` detects conflicts.** A save works only when the stored version is still the one that was loaded. Otherwise it raises `StaleRecordError` and changes nothing.
 * **One `Storage` port serves every kind of record.** It opens a read or a write transaction, and `get`, `add`, and `save` take any registered dataclass. Everything in one write transaction is saved together, or not at all.
-* **Lists and searches get their own ports**, in the milestones that need them.
+* **`find` returns the records with exactly the given values**, such as the user with one username. It is meant for exact values and short lists.
+* **Long lists, sorting, and searches get their own ports**, in the milestones that need them.
 
 ## Alternatives Considered
 * **ID, times, and version as fields of every record:** A new customer has none of them yet, so each field could be empty, and every use would have to check for that.
