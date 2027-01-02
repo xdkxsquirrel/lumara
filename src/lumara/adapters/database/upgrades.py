@@ -61,8 +61,29 @@ class UpgradeResult:
     created: bool = False
 
 
+def _add_users(connection: Connection) -> None:
+    """Create the table for the people who can sign in."""
+    connection.exec_driver_sql("""
+        CREATE TABLE users (
+            id TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            row_version INTEGER NOT NULL,
+            username TEXT NOT NULL,
+            full_name TEXT NOT NULL,
+            role TEXT NOT NULL,
+            password_hash TEXT NOT NULL,
+            must_change_password INTEGER NOT NULL,
+            is_active INTEGER NOT NULL,
+            CONSTRAINT pk_users PRIMARY KEY (id),
+            CONSTRAINT uq_users_username UNIQUE (username),
+            CONSTRAINT ck_users_row_version CHECK (row_version >= 1)
+        ) STRICT
+    """)
+
+
 # Add new upgrades at the end. A test compares their result with `tables.py`.
-UPGRADES: tuple[Upgrade, ...] = ()
+UPGRADES: tuple[Upgrade, ...] = (Upgrade(1, "add users", _add_users),)
 
 
 def upgrade_database(path: Path, upgrades: Sequence[Upgrade], clock: Clock) -> UpgradeResult:

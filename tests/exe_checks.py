@@ -23,6 +23,7 @@ from pathlib import Path
 import pytest
 
 import lumara
+from lumara.adapters.database.upgrades import UPGRADES
 from running_exe import RunningExe, Window, loaded_files
 
 PROGRAM = Path(__file__).parents[1] / "dist" / "Lumara.exe"
@@ -105,7 +106,7 @@ def start_messages(mode: str, *, new: bool) -> list[str]:
     return [
         f"INFO lumara.app Started Lumara {lumara.__version__} with DataMode.{mode}",
         *created,
-        "INFO lumara.app Opened the database with upgrade 0",
+        f"INFO lumara.app Opened the database with upgrade {len(UPGRADES)}",
     ]
 
 

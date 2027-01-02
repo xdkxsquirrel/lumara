@@ -7,7 +7,10 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from sqlalchemy import MetaData, Table
+from sqlalchemy import Column, MetaData, Table, Text
+
+from lumara.adapters.database.columns import ChoiceText, YesNo, record_table
+from lumara.engine.models.users import Role, User
 
 # Gives every rule and index the same name in both databases, so that an upgrade can refer to it.
 # Otherwise PostgreSQL would choose its own names, and SQLite would use none.
@@ -21,5 +24,16 @@ NAMING_RULE = {
 
 METADATA = MetaData(naming_convention=NAMING_RULE)
 
+USERS = record_table(
+    "users",
+    METADATA,
+    Column("username", Text, nullable=False, unique=True),
+    Column("full_name", Text, nullable=False),
+    Column("role", ChoiceText(Role), nullable=False),
+    Column("password_hash", Text, nullable=False),
+    Column("must_change_password", YesNo, nullable=False),
+    Column("is_active", YesNo, nullable=False),
+)
+
 # The dataclass of each business record, and its table.
-RECORD_TABLES: Mapping[type, Table] = {}
+RECORD_TABLES: Mapping[type, Table] = {User: USERS}
