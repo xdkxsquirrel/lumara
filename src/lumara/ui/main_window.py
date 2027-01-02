@@ -37,11 +37,12 @@ class MainWindow:
     Attributes:
         tabs: The open records.
         status: The bar for messages.
+        worker: Runs the jobs.
     """
 
     def __init__(self, root: tk.Tk, areas: Sequence[Area], worker: WorkerController) -> None:
         self._root = root
-        self._worker = worker
+        self.worker = worker
         self._areas = {area.key: area for area in areas}
         self._pages: dict[str, ttk.Frame] = {}
         self._is_closed = False
@@ -61,6 +62,11 @@ class MainWindow:
         _place_window(root)
         root.deiconify()
         self._sidebar.focus_selected(areas[0].key)
+
+    @property
+    def area_keys(self) -> tuple[str, ...]:
+        """The keys of all areas, from top to bottom."""
+        return tuple(self._areas)
 
     def show_area(self, key: str) -> None:
         """Show an area in the first tab. It is built only once, and then keeps its content.
@@ -89,7 +95,7 @@ class MainWindow:
         # The jobs can need a moment to stop, and the window would not react any more.
         self._root.withdraw()
         try:
-            self._worker.close()
+            self.worker.close()
         finally:
             self._root.destroy()
         return True

@@ -373,6 +373,8 @@ def test_imports_missed_by_the_boundary_script_are_reported(
         ("ui/a.py", "from lumara import *", "ui must not import lumara.*"),
         ("__main__.py", "import lumara.engine", "__main__ must not import lumara.engine"),
         ("__init__.py", "from . import engine", "__init__ must not import lumara.engine"),
+        ("smoke.py", "from lumara import adapters", "smoke must not import lumara.adapters"),
+        ("smoke.py", "import lumara.app", "smoke must not import lumara.app"),
         ("packs/a.py", "", "packs has no import rule; add an entry to LAYER_RULES"),
         ("helpers.py", "", "helpers has no import rule; add an entry to LAYER_RULES"),
     ],

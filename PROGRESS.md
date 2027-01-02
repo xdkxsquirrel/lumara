@@ -8,11 +8,11 @@ Append-only log of completed tasks, architectural decisions, public interfaces, 
 
 ## Architecture Overview
 
-* **Status:** Milestone 1 (Project Scaffold), Milestone 2 (Paths, Settings & Logs), Milestone 3 (Local Database), and Milestone 4 (Application Window) are built. `python -m lumara` opens the window with Home and Settings. No customer features exist yet.
+* **Status:** Milestone 1 (Project Scaffold), Milestone 2 (Paths, Settings & Logs), Milestone 3 (Local Database), and Milestone 4 (Application Window) are built. `python -m lumara` opens the window with Home and Settings. Milestone 5 (Standalone `.exe`) is in progress. No customer features exist yet.
 * **Core Domain (`src/lumara/engine`):** Customer, case, document, questionnaire, and notification rules plus the `Protocol` ports they depend on. No GUI, SQL, network, or PDF imports.
 * **Adapters (`src/lumara/adapters`):** Implementations of engine ports: database, file vault, mail, SMS, PDF, and credential storage.
 * **Desktop UI (`src/lumara/ui`):** Tkinter / `ttk` views that call engine services through a background worker.
-* **Composition Root (`src/lumara/app.py`):** Resolves paths, wires adapters into services, and handles `--headless-smoke`.
+* **Composition Root (`src/lumara/app.py`):** Resolves paths, wires adapters into services, and handles the command-line options. The checks of `--headless-smoke` are in `src/lumara/smoke.py`.
 * **Tests (`tests`):** Automated unit, boundary, golden-answer, and architectural isolation suites.
 
 ## Build & Verification Conventions
@@ -339,3 +339,18 @@ Append-only log of completed tasks, architectural decisions, public interfaces, 
   * `lumara.app.open_window(runtime)` returns the Tk window and the `MainWindow`. Add new areas to the list in `_fill_window`.
   * `tests/real_starts.py`: `close_window`, `run_script(data_dir, script)`, and `HIDDEN_START`
   * `python -m lumara` opens Lumara. Set `LUMARA_DATA_DIR` to a scratch folder first.
+
+### Issue #51 — Smoke test
+* **Date:** 2027-01-01
+* **Changes:**
+  * Added `src/lumara/smoke.py` and the option `--headless-smoke`. It starts the real program once in each theme, with a temporary data folder and a transparent window, and then deletes the folder. The first failed check ends it with exit code `1`, and so does a hang of one minute.
+  * `--smoke-report FILE` also writes the result to a file, because the finished `.exe` has no console. Every option works without one.
+  * During a smoke test, an error in a click or a timer goes to the report. Otherwise, it would open a message that nobody can close.
+  * Added `packaging/assets/` for the read-only files that ship with Lumara. The smoke test fails if the folder is empty or missing.
+  * Added `tests/test_smoke.py`.
+* **Public Interfaces / Targets Available:**
+  * `python -m lumara --headless-smoke [--smoke-report FILE]`, with exit code `0` or `1`
+  * `lumara.smoke.run_smoke(prepare, report_path)`. `smoke.py` must not import adapters. `app.py` hands it a `SmokeTarget`.
+  * `lumara.app.open_window(runtime, on_error)`. With `on_error`, nobody sees the window, and the function receives its errors.
+  * `MainWindow.area_keys` and `MainWindow.worker`. The smoke test opens a new area by itself.
+  * `app.py` is close to the limit of 350 lines. Move a part into a file of its own before adding more.

@@ -84,6 +84,8 @@ LAYER_RULES: Mapping[str, LayerRule] = {
     ),
     # The composition root connects every layer, so it has no limits.
     "app": LayerRule(internal=frozenset({PACKAGE})),
+    # `app.py` gives it everything from the adapters, so that those have only one user.
+    "smoke": LayerRule(internal=frozenset({"lumara.engine", "lumara.ui"}), stdlib_only=True),
     "__main__": LayerRule(internal=frozenset({"lumara.app"}), stdlib_only=True),
     "__init__": LayerRule(internal=frozenset(), stdlib_only=True),
 }
