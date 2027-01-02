@@ -5,10 +5,10 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import fields
-from typing import Any, TypeVar
+from typing import Any, TypeVar, get_type_hints
 from uuid import UUID, uuid4
 
-from sqlalchemy import Connection, Table, insert, select, update
+from sqlalchemy import Connection, RowMapping, Table, insert, select, update
 
 from lumara.adapters.database.connection import Database
 from lumara.engine.ports.clock import Clock
@@ -68,13 +68,16 @@ class _SqlRead(ReadTransaction):
         row = self._connection.execute(query).mappings().one_or_none()
         if row is None:
             raise RecordNotFoundError(kind, record_id)
-        return Stored(
-            id=row["id"],
-            value=kind(**{name: row[name] for name in _field_names(kind)}),
-            created_at=row["created_at"],
-            updated_at=row["updated_at"],
-            row_version=row["row_version"],
-        )
+        return _stored(kind, row)
+
+    def find(self, kind: type[ValueT], /, **fields: object) -> list[Stored[ValueT]]:
+        """Return every record that has exactly these values, in the order of the first save."""
+        table = self._table(kind)
+        _check_values(kind, fields)
+        # SQLAlchemy turns a comparison with None into IS NULL.
+        matches = [table.c[name] == value for name, value in fields.items()]
+        query = select(table).where(*matches).order_by(table.c.created_at, table.c.id)
+        return [_stored(kind, row) for row in self._connection.execute(query).mappings()]
 
     def _table(self, kind: type) -> Table:
         """Return the table for a kind of record.
@@ -121,6 +124,35 @@ class _SqlWrite(_SqlRead, WriteTransaction):
             self.get(kind, record.id)
             raise StaleRecordError(kind, record.id)
         return Stored(record.id, record.value, created_at, now, version)
+
+
+def _stored(kind: type[ValueT], row: RowMapping) -> Stored[ValueT]:
+    """Return the record that one row of its table holds."""
+    return Stored(
+        id=row["id"],
+        value=kind(**{name: row[name] for name in _field_names(kind)}),
+        created_at=row["created_at"],
+        updated_at=row["updated_at"],
+        row_version=row["row_version"],
+    )
+
+
+def _check_values(kind: type, values: Mapping[str, object]) -> None:
+    """Refuse values that no record of this kind can have.
+
+    The type checker cannot see such a mistake in a search. SQLite would find nothing, or even
+    convert the value and find another record.
+
+    Raises:
+        TypeError: If the dataclass has no such field, or the field has another type.
+    """
+    names, types = _field_names(kind), get_type_hints(kind)
+    for name, value in values.items():
+        if name not in names:
+            raise TypeError(f"{kind.__name__} has no field {name}")
+        if not isinstance(value, types[name]):
+            # The message leaves out the value, because it could be private.
+            raise TypeError(f"{kind.__name__}.{name} cannot be of type {type(value).__name__}")
 
 
 def _field_names(kind: type) -> list[str]:

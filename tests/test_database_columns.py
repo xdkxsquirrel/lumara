@@ -5,17 +5,24 @@ from __future__ import annotations
 import traceback
 from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta, timezone, tzinfo
+from enum import Enum
 from pathlib import Path
 from uuid import UUID
 
 import pytest
-from sqlalchemy import Column, ForeignKey, Integer, MetaData, Text, insert, select
+from sqlalchemy import Column, ForeignKey, Integer, MetaData, Text, insert, literal, select
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import StatementError
 from sqlalchemy.schema import CreateTable
 
 from fakes import START
-from lumara.adapters.database.columns import UtcTimestamp, UuidText, record_table
+from lumara.adapters.database.columns import (
+    ChoiceText,
+    UtcTimestamp,
+    UuidText,
+    YesNo,
+    record_table,
+)
 from lumara.adapters.database.connection import Database
 from lumara.adapters.database.tables import NAMING_RULE
 from lumara.engine.records import StorageError
@@ -26,6 +33,20 @@ ID_TEXT = "0f8fad5b-d9cb-469f-a165-70867728950e"
 MOUNTAIN = timezone(timedelta(hours=-6))
 INDIA = timezone(timedelta(hours=5, minutes=30))
 
+
+class Kind(Enum):
+    """Where a visit takes place."""
+
+    IN_OFFICE = "in_office"
+    ONLINE = "online"
+
+
+class Channel(Enum):
+    """Another choice that has a text in common with `Kind`."""
+
+    ONLINE = "online"
+
+
 TABLES = MetaData(naming_convention=NAMING_RULE)
 VISIT = record_table(
     "visit",
@@ -34,6 +55,8 @@ VISIT = record_table(
     Column("earlier_id", UuidText, ForeignKey("visit.id")),
     Column("minutes", Integer),
     Column("note", Text),
+    Column("kind", ChoiceText(Kind)),
+    Column("is_finished", YesNo),
 )
 
 
@@ -103,10 +126,59 @@ def test_time_is_stored_in_utc(time: datetime, text: str, database: Database) ->
 
 def test_empty_values_stay_empty(database: Database) -> None:
     """A field that is not filled in yet does not become a made-up value."""
+    columns = (VISIT.c.happened_at, VISIT.c.earlier_id, VISIT.c.kind, VISIT.c.is_finished)
     add_visit(database)
+    # Storage always saves every field, also the empty ones.
+    add_visit(database, 2, **{column.name: None for column in columns})
     with database.read() as connection:
-        row = connection.execute(select(VISIT.c.happened_at, VISIT.c.earlier_id)).one()
-    assert tuple(row) == (None, None)
+        rows = connection.execute(select(*columns)).all()
+    assert [tuple(row) for row in rows] == [(None,) * 4] * 2
+
+
+@pytest.mark.parametrize(
+    ("column", "value", "stored"),
+    [
+        ("kind", Kind.IN_OFFICE, "in_office"),
+        ("kind", Kind.ONLINE, "online"),
+        ("is_finished", True, 1),
+        ("is_finished", False, 0),
+    ],
+    ids=["first-choice", "second-choice", "yes", "no"],
+)
+def test_choice_and_yes_no_are_stored_plainly(
+    column: str, value: object, stored: object, database: Database
+) -> None:
+    """Every database can hold them, and a comparison finds them again."""
+    add_visit(database, **{column: value})
+    add_visit(database, 2)
+    with database.read() as connection:
+        query = select(VISIT.c[column]).where(VISIT.c[column] == value)
+        assert connection.scalars(query).all() == [value]
+        # A number is equal to a yes/no value, but a screen would show "1" instead of "Yes".
+        assert type(connection.scalars(query).one()) is type(value)
+        text = f"SELECT {column} FROM visit WHERE {column} IS NOT NULL"
+        assert connection.exec_driver_sql(text).scalar_one() == stored
+
+
+def test_choices_with_the_same_text_are_not_mixed_up(database: Database) -> None:
+    """SQLAlchemy reuses a finished query, which must not return the choice of another enum."""
+    with database.read() as connection:
+        for choice in (Kind.ONLINE, Channel.ONLINE):
+            query = select(literal(choice, ChoiceText(type(choice))))
+            assert connection.scalar(query) is choice
+
+
+def test_choice_without_text_is_a_mistake() -> None:
+    """SQLite would store the number as text, and no member would have this text."""
+
+    class Level(Enum):
+        """A choice with one number."""
+
+        LOW = "low"
+        HIGH = 2
+
+    with pytest.raises(TypeError, match="Every value of Level must be text"):
+        ChoiceText(Level)
 
 
 def test_sorted_text_gives_the_order_of_events(database: Database) -> None:
@@ -143,8 +215,27 @@ def test_sorted_text_gives_the_order_of_events(database: Database) -> None:
         ("happened_at", date(2026, 7, 1), TypeError),
         ("happened_at", datetime(2026, 7, 1, 18), ValueError),
         ("happened_at", datetime(2026, 7, 1, 18, tzinfo=UnclearZone()), ValueError),
+        ("kind", "in_office", TypeError),
+        ("kind", Channel.ONLINE, TypeError),
+        ("is_finished", 424_242, TypeError),
+        # Python treats 1 as equal to True.
+        ("is_finished", 1, TypeError),
+        ("is_finished", "yes, Jane", TypeError),
     ],
-    ids=["name", "id-text", "number", "time-text", "date", "no-time-zone", "unclear-zone"],
+    ids=[
+        "name",
+        "id-text",
+        "number",
+        "time-text",
+        "date",
+        "no-time-zone",
+        "unclear-zone",
+        "choice-text",
+        "other-choice",
+        "count",
+        "one",
+        "yes-text",
+    ],
 )
 def test_wrong_value_is_refused(
     column: str, value: object, error_type: type[Exception], database: Database
@@ -155,7 +246,9 @@ def test_wrong_value_is_refused(
     cause = raised.value.__cause__
     assert isinstance(cause, StatementError)
     assert type(cause.orig) is error_type
-    assert str(value) not in "".join(traceback.format_exception(raised.value))
+    shown = "".join(traceback.format_exception(raised.value))
+    # A single digit is also part of a line number.
+    assert value == 1 or str(value) not in shown
     with database.read() as connection:
         assert connection.execute(select(VISIT)).all() == []
 
@@ -198,10 +291,15 @@ def test_database_refuses_bad_records(values: dict[str, object], database: Datab
         # Python cannot convert these two to UTC, because the result would be before the year 1.
         ("happened_at", "0001-01-01T00:00:00.000000+06:00", "a time"),
         ("happened_at", "0001-01-01T00:00:00.000000", "a time"),
+        ("kind", "Jane Example", "a choice"),
+        ("kind", "IN_OFFICE", "a choice"),
+        ("kind", "", "a choice"),
+        ("is_finished", 424_242, "a yes/no value"),
+        ("is_finished", -424_242, "a yes/no value"),
     ],
 )
-def test_text_in_another_format_is_reported(
-    column: str, text: str, what: str, database: Database
+def test_value_in_another_format_is_reported(
+    column: str, text: str | int, what: str, database: Database
 ) -> None:
     """Reading it anyway could give a wrong time, or an ID that no search finds."""
     add_visit(database)
@@ -214,10 +312,18 @@ def test_text_in_another_format_is_reported(
         connection.exec_driver_sql(f"UPDATE visit SET {column} = NULL")
     message = f"Lumara cannot read {what} in its database, because it is damaged."
     assert str(raised.value) == message
-    assert text not in "".join(traceback.format_exception(raised.value))
+    # An empty text is part of every other text.
+    assert text == "" or str(text) not in "".join(traceback.format_exception(raised.value))
 
 
 # --- The remote database -------------------------------------------------------------------
+
+
+def test_yes_no_is_compared_as_a_number_in_postgresql() -> None:
+    """A comparison with `true` would fail there, because the column holds a number."""
+    query = (VISIT.c.is_finished == True).compile(dialect=postgresql.dialect())  # noqa: E712
+    assert "true" not in str(query).lower()
+    assert list(query.params.values()) == [True]
 
 
 def test_table_also_fits_postgresql() -> None:
@@ -230,6 +336,8 @@ def test_table_also_fits_postgresql() -> None:
         "created_at TEXT NOT NULL",
         "row_version INTEGER NOT NULL",
         "happened_at TEXT",
+        "kind TEXT",
+        "is_finished INTEGER",
         "CONSTRAINT pk_visit PRIMARY KEY (id)",
         "CONSTRAINT ck_visit_row_version CHECK (row_version >= 1)",
         "CONSTRAINT fk_visit_earlier_id FOREIGN KEY(earlier_id) REFERENCES visit (id)",
