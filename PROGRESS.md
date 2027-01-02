@@ -369,3 +369,24 @@ Append-only log of completed tasks, architectural decisions, public interfaces, 
   * `lumara.adapters.runtime.display`: `show_icon(window_id, path)` and `name_program()`
   * `lumara.command_line.read_options(arguments)`, which returns `Options`
   * `tests/real_starts.py`: `ICON`. A test that pretends an installation needs a copy of it in `assets`.
+
+### Issue #53 — Lumara.exe
+* **Date:** 2027-01-01
+* **Changes:**
+  * Added PyInstaller to the `dev` tools, and `packaging/lumara.spec`, which builds `dist/Lumara.exe`: one file without a console, with the icon, the assets, and the version details for Windows. The version comes from `lumara.__version__`.
+  * Added `scripts/smoke-exe.ps1`. It waits for the program, prints the report, and passes on the exit code. A missing file, a missing report, and a hang of two minutes give exit code `1`.
+  * Added `tests/test_packaging.py`, which needs no build.
+  * The tests of the smoke test no longer leave folders behind in the temporary folder of Windows.
+* **Measurements** (Windows 11, Python 3.14.7, a fast desktop computer):
+
+  | | `Lumara.exe` | Without TLS, XML, compression, and three database dialects |
+  |---|---|---|
+  | Size | 18.5 MB | 16.6 MB |
+  | First start until the window is visible | 2.0 s | 1.7 s |
+  | Later starts | 1.8 to 1.9 s | 1.6 to 1.7 s |
+
+  * Windows had read the files shortly before. The first start after the computer was switched on can take longer, and was not measured.
+  * Nothing is left out. It would save 0.2 seconds, and email and PDF files will need some of these parts.
+* **Public Interfaces / Targets Available:**
+  * Build: `.venv\Scripts\python.exe -m PyInstaller --noconfirm --clean packaging/lumara.spec`, which takes half a minute
+  * Test: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/smoke-exe.ps1 [-Program FILE] [-TimeoutSeconds N]`

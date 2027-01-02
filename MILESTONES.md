@@ -15,7 +15,7 @@ The ordered plan for building Lumara, from an empty window to a full customer su
 
 * Its own exit check below is covered by an automated test.
 * Lint, format, type, boundary, and full test runs pass with no warnings.
-* From Milestone 5 onward, `dist\Lumara.exe --headless-smoke` exits `0`.
+* From Milestone 5 onward, `scripts/smoke-exe.ps1` exits `0` for the built `dist\Lumara.exe`.
 * `PROGRESS.md` lists the new interfaces.
 
 ---

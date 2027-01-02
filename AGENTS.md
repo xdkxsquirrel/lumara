@@ -2,7 +2,7 @@
 
 This file is the single source of truth governing all AI coding agents (Antigravity, Claude Code, Codex, Cursor, and sub-agents) operating in this repository. Follow every rule strictly.
 
-> **Product context:** `README.md` is the product specification and `MILESTONES.md` is the ordered list of epics. The PyInstaller build and `.exe` smoke test commands in Section 2 start working in Milestone 5.
+> **Product context:** `README.md` is the product specification and `MILESTONES.md` is the ordered list of epics.
 
 ---
 
@@ -57,7 +57,7 @@ Values for this repository (`docs/LANGUAGE_PRESETS.md` holds the generic presets
 * **Lint / Format Check:** `.venv\Scripts\python.exe -m ruff check src tests` and `.venv\Scripts\python.exe -m ruff format --check src tests`
 * **Type Check / Static Analysis:** `.venv\Scripts\python.exe -m mypy src`
 * **Run From Source:** `.venv\Scripts\python.exe -m lumara`
-* **Smoke Test Standalone `.exe`:** `dist\Lumara.exe --headless-smoke`
+* **Smoke Test Standalone `.exe`:** `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/smoke-exe.ps1` *(after the build; never call the `.exe` directly, because PowerShell does not wait for it)*
 * **Boundary Isolation Check:** `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check-boundary.ps1` *(or `./scripts/check-boundary.sh`)*
 * **Workflow Health Check:** `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check-workflow-health.ps1` *(or `./scripts/check-workflow-health.sh`)*
 
