@@ -13,6 +13,8 @@ from lumara.ui.main_window import MainWindow
 # A start takes about a second. This leaves room for a busy CI machine, and a program that never
 # ends still fails its test.
 LAUNCH_TIMEOUT_SECONDS = 30
+# A start without it writes a warning to the log.
+ICON = Path(__file__).parents[1] / "packaging" / "assets" / "lumara.ico"
 # The beginning of every script that opens a window. Nobody can close a message box on the hidden
 # desktop, so the script prints its text and goes on.
 HIDDEN_START = f"""
