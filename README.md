@@ -19,7 +19,7 @@ Lumara works for any business that serves customers case by case. Tax offices ar
 
 > **Important Philosophy:** Lumara **never lets work go quiet, and never claims more than it knows.** An open case cannot be saved without a next action date. A message is marked `Accepted` when the mail or SMS provider takes it, because that is not proof the customer received it.
 
-> **Project status:** Early development. This README describes the product being built. The package scaffold exists, and no product features exist yet. See the [Implementation Roadmap](#implementation-roadmap) and [`MILESTONES.md`](MILESTONES.md).
+> **Project status:** Early development. This README describes the product being built. Lumara starts as a [finished program](#download-the-newest-build) with an empty window and a local database, and no product features exist yet. See the [Implementation Roadmap](#implementation-roadmap) and [`MILESTONES.md`](MILESTONES.md).
 
 ---
 
@@ -688,6 +688,15 @@ flowchart LR
 * **Data Survives Upgrades:** Replacing `Lumara.exe` leaves customer data in place. Lumara saves a backup before it upgrades the database.
 * **Automated Executable Verification:** `scripts/smoke-exe.ps1` runs `dist\Lumara.exe --headless-smoke`, which starts Lumara with a temporary data folder and an invisible window. It reads the bundled files, creates a database, opens every area in both themes, runs a background job, and closes everything, then exits `0`. Any problem exits `1`, also when nothing happens for a minute. The `.exe` has no console, and PowerShell does not wait for such a program. The script therefore waits for it, and prints the result from a report file. The executable is built from Milestone 5 onward, so packaging problems surface early.
 * **Checked Like a User Works:** `tests/exe_checks.py` starts the real `Lumara.exe` for a made-up Windows user for whom no Python can be found. It checks where the data is, a portable `data/` folder, a write-protected program folder, a new or moved copy of the program, two windows at once, a damaged database, and that a closed Lumara leaves no temporary files.
+* **Built and Tested by GitHub:** Each pull request and each change of `main` builds a new `Lumara.exe` and runs these checks. Then a second computer, which has not built anything and on which no Python can be found, runs the smoke test.
+
+### Download the Newest Build
+
+1. Sign in to GitHub. It offers these files only to people with an account.
+2. Open the newest run in the [list of successful runs of `main`](https://github.com/xdkxsquirrel/lumara/actions/workflows/ci.yml?query=branch%3Amain+is%3Asuccess).
+3. Click `Lumara-<version>-<commit>` under **Artifacts** on that page, unpack the `.zip` file, and start `Lumara.exe`.
+
+GitHub keeps each build for 14 days. Use only a build of `main`. The others are for testing a change, and can come from anyone who suggests one.
 
 ---
 
@@ -764,9 +773,7 @@ Lumara sends through the office's own accounts, entered in **Settings**:
 
 Microsoft 365 no longer accepts password-based IMAP sign-in. Those mailboxes need the account sign-in added in Milestone 45. Until then, import returned PDFs by drag and drop.
 
-### Planned Development Commands (Windows PowerShell)
-
-These commands start working during Milestones 1 to 5.
+### Development Commands (Windows PowerShell)
 
 ```powershell
 # 1. Create and populate the development virtual environment

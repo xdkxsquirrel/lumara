@@ -57,7 +57,7 @@ Values for this repository (`docs/LANGUAGE_PRESETS.md` holds the generic presets
 * **Lint / Format Check:** `.venv\Scripts\python.exe -m ruff check src tests` and `.venv\Scripts\python.exe -m ruff format --check src tests`
 * **Type Check / Static Analysis:** `.venv\Scripts\python.exe -m mypy src`
 * **Run From Source:** `.venv\Scripts\python.exe -m lumara`
-* **Smoke Test Standalone `.exe`:** `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/smoke-exe.ps1` *(after the build; never call the `.exe` directly, because PowerShell does not wait for it)*
+* **Smoke Test Standalone `.exe`:** `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/smoke-exe.ps1` *(after the build; never call the `.exe` directly, because PowerShell does not wait for it; add `-HidePython` to prove that the program needs no Python)*
 * **Check Standalone `.exe` Like a User:** `.venv\Scripts\python.exe -m pytest tests/exe_checks.py -v` *(after the build; not part of the full test suite)*
 * **Boundary Isolation Check:** `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check-boundary.ps1` *(or `./scripts/check-boundary.sh`)*
 * **Workflow Health Check:** `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check-workflow-health.ps1` *(or `./scripts/check-workflow-health.sh`)*
