@@ -38,10 +38,15 @@ PASSED = [*(f"ok: {name}" for name in NAMES), f"Lumara {lumara.__version__}: smo
 
 @pytest.fixture(autouse=True)
 def temporary_folders(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """Return the folder in which the smoke test makes its data folder."""
+    """Return the folder in which the smoke test makes its data folder.
+
+    After a hang, the data folder stays behind. It must not do so on the computer of a developer.
+    """
     folder = tmp_path / "temporary"
     folder.mkdir()
     monkeypatch.setattr(tempfile, "tempdir", str(folder))
+    # Programs that a test starts look here first.
+    monkeypatch.setenv("TMPDIR", str(folder))
     return folder
 
 
@@ -468,7 +473,9 @@ smoke.LIMIT_SECONDS = 1
 
 
 @pytest.mark.parametrize("output", ["console", "file", "nothing"])
-def test_hang_ends_the_program(output: str, report: Path, tmp_path: Path) -> None:
+def test_hang_ends_the_program(
+    output: str, report: Path, tmp_path: Path, temporary_folders: Path
+) -> None:
     """The report says where it hangs, and a script gets its exit code."""
     script = HANG
     options = ["--headless-smoke"]
@@ -479,6 +486,7 @@ def test_hang_ends_the_program(output: str, report: Path, tmp_path: Path) -> Non
     result = run_script(tmp_path, f"{script}app.main({options!r})\nprint('never')\n")
     assert result.returncode == app.EXIT_FAILURE
     assert "never" not in result.stdout
+    assert len(list(temporary_folders.iterdir())) == 1
     details = report.read_text("utf-8") if output == "file" else result.stderr
     if output == "nothing":
         assert (result.stdout, details) == ("", "")

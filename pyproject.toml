@@ -23,6 +23,9 @@ dev = [
     "pytest>=9.2,<10",
     "ruff>=0.17.8,<0.18",
     "mypy>=2.5,<3",
+    # Builds Lumara.exe. 6.22 is the first version that can pack Tk 9 from Python 3.14, which has
+    # its files inside its own library.
+    "pyinstaller>=6.22,<7",
 ]
 
 [tool.setuptools.dynamic]
