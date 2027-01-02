@@ -6,6 +6,7 @@ import faulthandler
 import json
 import logging
 import msvcrt
+import shutil
 import tempfile
 import threading
 import tkinter as tk
@@ -27,7 +28,7 @@ from lumara.ui.theme import ThemeManager
 from lumara.ui.views.home import HomeView
 from lumara.ui.views.settings import SettingsView
 from lumara.ui.worker import JobHandlers, WorkerController
-from real_starts import run_script
+from real_starts import ICON, run_script
 
 pytestmark = pytest.mark.usefixtures("hidden_desktop")
 
@@ -137,7 +138,7 @@ def test_real_data_is_never_used(
         environment = {"LOCALAPPDATA": str(tmp_path / "profile")}
         bundle = tmp_path / "bundle"
         (bundle / "assets").mkdir(parents=True)
-        (bundle / "assets" / "logo.txt").touch()
+        shutil.copy(ICON, bundle / "assets")
     source = RunContext.current().source_root
     context = RunContext(installed, tmp_path / "Lumara.exe", bundle, source, environment)
     assert run(report, context) == (app.EXIT_OK, PASSED)
@@ -250,7 +251,7 @@ def lose_log(runtime: app.Runtime) -> None:
     (runtime.paths.logs_dir / "lumara.log").unlink()
 
 
-LOGGED = "SmokeError: The log has an error: "
+LOGGED = "SmokeError: The log has a problem: "
 
 
 @dataclass(frozen=True)
@@ -276,6 +277,7 @@ class Plant:
         Plant("app.HomeView", fail_later, "light theme", "ValueError: planted"),
         Plant("app.HomeView", fail_during_the_build, "light theme", "ValueError: planted"),
         Plant("app.SettingsView", fail_later, "light theme", "ValueError: planted"),
+        Plant("app.HomeView", log_at(logging.WARNING), "light theme", LOGGED),
         Plant("app.HomeView", log_at(logging.ERROR), "light theme", LOGGED),
         Plant("app.HomeView", log_at(logging.CRITICAL), "light theme", LOGGED),
         Plant("ui.theme.ThemeManager.apply", fail_in_the_dark, "dark theme", "ValueError: planted"),
@@ -336,6 +338,17 @@ def test_job_without_a_result_fails(
     code, lines = run(report)
     assert code == app.EXIT_FAILURE
     assert lines[1] == f"FAILED: light theme: {expected}"
+
+
+def test_missing_icon_fails(report: Path, tmp_path: Path) -> None:
+    """Lumara starts without it, so nobody would notice that a build has forgotten it."""
+    bundle = tmp_path / "bundle"
+    (bundle / "assets").mkdir(parents=True)
+    (bundle / "assets" / "README.txt").touch()
+    code, lines = run(report, RunContext(True, tmp_path / "Lumara.exe", bundle, tmp_path, {}))
+    assert code == app.EXIT_FAILURE
+    assert lines[1].startswith(f"FAILED: light theme: {LOGGED}")
+    assert "Windows cannot use the icon" in lines[1]
 
 
 @pytest.mark.parametrize("exists", [False, True])

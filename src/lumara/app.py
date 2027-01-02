@@ -1,11 +1,10 @@
-"""Composition root: reads the command line, connects the layers, and opens the main window.
+"""Composition root: connects the layers, and opens the main window.
 
 This is the only module allowed to import `lumara.adapters`.
 """
 
 from __future__ import annotations
 
-import argparse
 import logging
 import sys
 import tkinter as tk
@@ -20,7 +19,12 @@ from lumara.adapters.database.connection import Database
 from lumara.adapters.database.storage import SqlStorage
 from lumara.adapters.database.tables import RECORD_TABLES
 from lumara.adapters.database.upgrades import UPGRADES, upgrade_database
-from lumara.adapters.runtime.display import paint_title_bar, use_full_resolution
+from lumara.adapters.runtime.display import (
+    name_program,
+    paint_title_bar,
+    show_icon,
+    use_full_resolution,
+)
 from lumara.adapters.runtime.log_files import LOG_NAME, start_logging, stop_logging
 from lumara.adapters.runtime.paths import (
     DATA_DIR_VARIABLE,
@@ -32,6 +36,7 @@ from lumara.adapters.runtime.paths import (
 )
 from lumara.adapters.runtime.settings_file import JsonSettingsStore
 from lumara.adapters.runtime.system_clock import SystemClock
+from lumara.command_line import read_options
 from lumara.engine.records import StorageError
 from lumara.engine.settings import AppSettings, LoadedSettings, SettingsError, Theme
 from lumara.engine.settings_editor import SettingsEditor
@@ -51,6 +56,8 @@ LOG = logging.getLogger(__name__)
 EXIT_OK: int = 0
 # The usual code for a general failure. `argparse` already uses 2 for a wrong option.
 EXIT_FAILURE: int = 1
+# Made by `packaging/make_icon.py`.
+ICON_NAME: str = "lumara.ico"
 # How long each call to Tk waits for a job that calculates in Python. Windows rounds this down to
 # whole milliseconds and then waits up to 15 of them, so only a value below one means no waiting.
 # With Python's own value of 5 milliseconds, Settings needed 246 milliseconds to open during a job,
@@ -65,31 +72,6 @@ class Runtime:
     paths: RuntimePaths
     loaded: LoadedSettings
     storage: SqlStorage
-
-
-def build_parser() -> argparse.ArgumentParser:
-    """Create the command-line parser.
-
-    Returns:
-        A parser for every option that `main` accepts.
-    """
-    parser = argparse.ArgumentParser(
-        prog="lumara",
-        description="Customer and document management for client-service teams.",
-    )
-    parser.add_argument("--version", action="store_true", help="show the version and exit")
-    parser.add_argument(
-        "--headless-smoke",
-        action="store_true",
-        help="check that this copy of Lumara works, without a window and without your data",
-    )
-    parser.add_argument(
-        "--smoke-report",
-        type=Path,
-        metavar="FILE",
-        help="also write the result of --headless-smoke to this file",
-    )
-    return parser
 
 
 def start_runtime(context: RunContext) -> Runtime:
@@ -193,6 +175,10 @@ def open_window(runtime: Runtime, on_error: OnError | None = None) -> tuple[tk.T
             # Fully transparent, and without a button in the taskbar. Tk would not draw anything
             # in a window that is not open.
             root.attributes("-alpha", 0.0, "-toolwindow", True)
+        # Windows knows the real window from here on, and the user does not see it yet.
+        root.withdraw()
+        root.update_idletasks()
+        show_icon(int(root.wm_frame(), 16), runtime.paths.assets_dir / ICON_NAME)
         return root, _fill_window(root, runtime)
     except BaseException:
         root.destroy()
@@ -272,10 +258,7 @@ def main(
     Raises:
         SystemExit: With code 2 when an option is unknown, or code 0 after `--help`.
     """
-    parser = build_parser()
-    options = parser.parse_args(argv)
-    if options.smoke_report and not options.headless_smoke:
-        parser.error("--smoke-report needs --headless-smoke")
+    options = read_options(argv)
     if options.version:
         print(f"Lumara {__version__}")
         return EXIT_OK
@@ -318,6 +301,7 @@ def _prepare_smoke(context: RunContext | None, data_dir: Path) -> SmokeTarget:
 
 def _run_normally(context: RunContext | None, on_ready: Callable[[MainWindow], None] | None) -> int:
     """Open the window, tell the user about every problem, and return the exit code."""
+    name_program()
     try:
         runtime = start_runtime(context or RunContext.current())
     except (DataFolderError, SettingsError, StorageError) as error:

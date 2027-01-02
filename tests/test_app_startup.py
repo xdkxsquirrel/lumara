@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import re
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -26,6 +27,7 @@ from lumara.adapters.runtime.paths import DATA_DIR_VARIABLE, DataMode, RunContex
 from lumara.engine.settings import LogLevel
 from real_starts import (
     HIDDEN_START,
+    ICON,
     LAUNCH_TIMEOUT_SECONDS,
     close_window,
     environment_for,
@@ -51,7 +53,7 @@ def pretend_installation(root: Path, mode: DataMode) -> tuple[RunContext, Path]:
     repository, program = root / "repository", root / "program"
     for assets in (root / "bundle" / "assets", repository / "packaging" / "assets"):
         assets.mkdir(parents=True)
-        (assets / "logo.txt").write_text("logo", encoding="utf-8")
+        shutil.copy(ICON, assets)
     (repository / "pyproject.toml").touch()
     program.mkdir()
     (program / "Lumara.exe").touch()

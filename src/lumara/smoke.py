@@ -214,14 +214,15 @@ def _check_files(target: SmokeTarget) -> None:
     """Check what the start has written.
 
     Raises:
-        SmokeError: If the database is empty, or the log has an error.
+        SmokeError: If the database is empty, or the log has a problem.
         OSError: If one of the files is missing.
     """
     if target.database_path.stat().st_size == 0:
         raise SmokeError("The database is empty")
     for line in target.log_path.read_text(encoding="utf-8").splitlines():
-        if " ERROR " in line or " CRITICAL " in line:
-            raise SmokeError(f"The log has an error: {line}")
+        # A new and complete copy has nothing to warn about. A missing icon is only a warning.
+        if any(f" {level} " in line for level in ("WARNING", "ERROR", "CRITICAL")):
+            raise SmokeError(f"The log has a problem: {line}")
 
 
 def _delete_folder(folder: Path) -> None:

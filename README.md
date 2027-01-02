@@ -340,11 +340,14 @@ lumara/
 │   └── memory/                       # Binding rules & environment notes
 ├── packaging/
 │   ├── lumara.spec                   # PyInstaller standalone Windows .exe spec
+│   ├── logo.png                      # The Lumara logo
+│   ├── make_icon.py                  # Makes the icon from the logo
 │   └── assets/                       # App icon & bundled read-only files
 ├── src/
 │   └── lumara/
 │       ├── __main__.py               # `python -m lumara` launcher
-│       ├── app.py                    # Composition root, main window, command-line options
+│       ├── app.py                    # Composition root, main window
+│       ├── command_line.py           # Command-line options
 │       ├── smoke.py                  # The checks behind --headless-smoke
 │       ├── engine/                   # Pure Python domain core (NO GUI, SQL, or network)
 │       │   ├── models/               # Frozen dataclasses & Enums per area

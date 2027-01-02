@@ -354,3 +354,18 @@ Append-only log of completed tasks, architectural decisions, public interfaces, 
   * `lumara.app.open_window(runtime, on_error)`. With `on_error`, nobody sees the window, and the function receives its errors.
   * `MainWindow.area_keys` and `MainWindow.worker`. The smoke test opens a new area by itself.
   * `app.py` is close to the limit of 350 lines. Move a part into a file of its own before adding more.
+
+### Issue #52 — Icon
+* **Date:** 2027-01-01
+* **Changes:**
+  * Added the logo as `packaging/logo.png`. `packaging/make_icon.py` cuts out its symbol, makes the background transparent, and writes `packaging/assets/lumara.ico` with ten sizes. It replaces the plain letter that the issue had planned.
+  * Every window has the icon, in the exact sizes that Windows asks for at the scale of the screen. Without a usable file, Lumara writes a warning to the log and starts normally.
+  * The taskbar no longer groups a run from source with Python.
+  * The smoke test also fails for a warning in the log, because a build without the icon would otherwise pass.
+  * Moved the command-line options from `app.py` to `src/lumara/command_line.py`.
+  * Added `tests/test_icon.py` and `tests/window_icons.py`.
+* **Public Interfaces / Targets Available:**
+  * `.venv\Scripts\python.exe packaging/make_icon.py`. Run it after a change of the logo, and commit both files.
+  * `lumara.adapters.runtime.display`: `show_icon(window_id, path)` and `name_program()`
+  * `lumara.command_line.read_options(arguments)`, which returns `Options`
+  * `tests/real_starts.py`: `ICON`. A test that pretends an installation needs a copy of it in `assets`.
