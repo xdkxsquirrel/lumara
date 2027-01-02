@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import threading
 import traceback
 from collections.abc import Iterator
+from contextlib import suppress
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
@@ -19,6 +21,8 @@ from storage_samples import DATABASES, Group, Note, OpenWindow, Person
 ONE_DAY = timedelta(days=1)
 PRIVATE = "Jane Example"
 PRIVATE_PHONE = "+1 801 555 0100"
+# Long enough for another thread to finish, if nothing stops it. Here, it needs a few milliseconds.
+BLOCKED_SECONDS = 0.3
 
 
 @pytest.fixture(name="clock")
@@ -307,6 +311,30 @@ def test_unfinished_change_is_not_visible(storage: Storage, other: Storage) -> N
         saved = work.save(opened)
         assert load(other, opened.id) == opened
     assert load(other, opened.id) == saved
+
+
+def test_rule_about_another_record_cannot_be_broken(storage: Storage, other: Storage) -> None:
+    """Two people may turn each other off, but only while the other one is still on.
+
+    Each block changes only one record, so their versions do not show that both belong together.
+    """
+    jane, sam = add(storage, Person("Jane")), add(storage, Person("Sam"))
+
+    def turn_off_sam() -> None:
+        """Do it in the other window, if Jane is on. A database may also refuse the whole block."""
+        with suppress(StorageError), other.write() as work:
+            if work.get(Person, jane.id).value.is_active:
+                work.save(replace(sam, value=replace(sam.value, is_active=False)))
+
+    colleague = threading.Thread(target=turn_off_sam)
+    with suppress(StorageError), storage.write() as work:
+        assert work.get(Person, sam.id).value.is_active
+        colleague.start()
+        colleague.join(BLOCKED_SECONDS)
+        work.save(replace(jane, value=replace(jane.value, is_active=False)))
+    colleague.join()
+    with storage.read() as view:
+        assert len(view.find(Person, is_active=True)) == 1
 
 
 # --- Errors --------------------------------------------------------------------------------
