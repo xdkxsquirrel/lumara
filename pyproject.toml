@@ -78,6 +78,13 @@ strict = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = ["--strict-markers", "--strict-config"]
+# pytest's default, `--capture=fd`, exchanges the output files of the whole program for each test. Tk
+# then sometimes cannot find its own files: 21 of 216 runs of the start tests failed, and none of
+# 192 with `sys`.
+addopts = ["--strict-markers", "--strict-config", "--capture=sys"]
+# Ends the run and names the test that hangs. Every limit inside a test is shorter than these two
+# minutes.
+faulthandler_timeout = 120
+faulthandler_exit_on_timeout = true
 # AGENTS.md Section 5.1 zero-warning gate.
 filterwarnings = ["error"]

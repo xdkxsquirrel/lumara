@@ -3,16 +3,21 @@
 from __future__ import annotations
 
 import gc
+import sys
 import time
 import tkinter as tk
 from collections.abc import Callable, Iterator
 from contextlib import suppress
+from tkinter import messagebox
 
 import pytest
 
 from hidden_desktop import use_hidden_desktop
 from lumara.adapters.runtime.display import use_full_resolution
 from lumara.adapters.runtime.paths import DATA_DIR_VARIABLE
+
+# Far longer than any test lets a window work, and short enough to wait for once.
+FORGOTTEN_SECONDS = 20.0
 
 
 @pytest.fixture(autouse=True)
@@ -26,6 +31,56 @@ def temporary_data_folder(
     monkeypatch.setenv(DATA_DIR_VARIABLE, str(tmp_path_factory.mktemp("lumara-data")))
 
 
+@pytest.fixture(autouse=True)
+def message_boxes(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str]]:
+    """Replace the message box of Windows, which waits for a click, and return what it got."""
+    shown: list[tuple[str, str]] = []
+    monkeypatch.setattr(messagebox, "showerror", lambda title, text: shown.append((title, text)))
+    return shown
+
+
+@pytest.fixture(autouse=True)
+def close_forgotten_windows(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Close a window that a test has left open, and fail the test instead of waiting forever."""
+    original = tk.Misc.mainloop
+
+    def mainloop(window: tk.Misc, threshold: int = 0) -> None:
+        """Let the window work, but not without an end."""
+        try:
+            window.winfo_exists()
+        except tk.TclError:
+            # The window is closed already. Tk would still wait for every other main window, such
+            # as one that an earlier test has left open.
+            return
+        forgotten: list[bool] = []
+
+        def give_up() -> None:
+            """End the main loop, which works even if other windows are open."""
+            forgotten.append(True)
+            window.quit()
+
+        timer = window.after(round(FORGOTTEN_SECONDS * 1000), give_up)
+        try:
+            original(window, threshold)
+        finally:
+            with suppress(tk.TclError):
+                window.after_cancel(timer)
+        if forgotten:
+            with suppress(tk.TclError):
+                window.winfo_toplevel().destroy()
+            pytest.fail(f"A window was still open after {FORGOTTEN_SECONDS} seconds")
+
+    monkeypatch.setattr(tk.Misc, "mainloop", mainloop)
+
+
+@pytest.fixture(autouse=True)
+def restore_switch_interval() -> Iterator[None]:
+    """Undo what `main` changes for the whole program, so that the order of tests never matters."""
+    before = sys.getswitchinterval()
+    yield
+    sys.setswitchinterval(before)
+
+
 @pytest.fixture(scope="session")
 def hidden_desktop() -> None:
     """Open the windows of all tests where they disturb nobody."""
@@ -35,8 +90,9 @@ def hidden_desktop() -> None:
 def open_main_window() -> tk.Tk:
     """Return a new main window, and try again if Tk cannot read its own files.
 
-    Each window reads dozens of files of the Python installation. On GitHub, Windows has refused
-    one of them for a moment, and the next test could read it again.
+    Each window reads dozens of files of the Python installation. With pytest's `--capture=fd`, Tk
+    sometimes does not find one of them. `pyproject.toml` chooses another way for this reason, but
+    someone can still ask for the old one.
     """
     # Two more tries. A file that is really missing still fails the test.
     for pause_seconds in (0.5, 2.0):

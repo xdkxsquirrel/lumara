@@ -344,7 +344,7 @@ lumara/
 ├── src/
 │   └── lumara/
 │       ├── __main__.py               # `python -m lumara` launcher
-│       ├── app.py                    # Composition root, frozen paths, --headless-smoke
+│       ├── app.py                    # Composition root, main window, --headless-smoke
 │       ├── engine/                   # Pure Python domain core (NO GUI, SQL, or network)
 │       │   ├── models/               # Frozen dataclasses & Enums per area
 │       │   ├── ports/                # Protocol interfaces that adapters implement
@@ -361,11 +361,12 @@ lumara/
 │       │   ├── packs.py              # Industry pack validation & install
 │       │   ├── permissions.py        # Roles & record visibility
 │       │   ├── settings.py           # Settings for one computer & their allowed values
+│       │   ├── settings_editor.py    # Changes one setting & keeps all others
 │       │   ├── records.py            # ID, times & version of stored records, storage errors
 │       │   └── reports.py            # Totals, trends & safe CSV rows
 │       ├── adapters/                 # Implementations of engine ports
 │       │   ├── database/             # SQLAlchemy Core connection, tables, storage & upgrades
-│       │   ├── runtime/              # Data folders, settings file & logs
+│       │   ├── runtime/              # Data folders, settings file, logs, clock & screen
 │       │   ├── files/                # Encrypted local vault
 │       │   ├── mail/                 # SMTP, IMAP & Dry-Run mail
 │       │   ├── sms/                  # Twilio & Dry-Run SMS
@@ -373,16 +374,26 @@ lumara/
 │       │   └── secrets/              # Windows Credential Manager
 │       ├── packs/                    # Bundled General & Tax Practice pack data
 │       └── ui/                       # Thin Tkinter / ttk presentation layer
-│           ├── theme.py              # Light & dark palettes, ttk styles
+│           ├── main_window.py        # Connects the sidebar, tabs & status bar
+│           ├── sidebar.py            # List of all areas
+│           ├── record_tabs.py        # Open records in tabs
+│           ├── status_bar.py         # Last message, running job & Cancel
 │           ├── worker.py             # Background threads + Queue + root.after + cancel
-│           ├── main_window.py        # Sidebar, search & record tabs
+│           ├── errors.py             # Messages about unexpected errors & failed starts
+│           ├── theme.py              # Applies a theme to all open windows
+│           ├── palettes.py           # Light & dark colors
+│           ├── styles.py             # ttk styles of the normal widgets
+│           ├── window_styles.py      # ttk styles of the sidebar, status bar & titles
+│           ├── texts.py              # Shortens long texts
 │           ├── widgets/              # Shared tables, forms, dialogs & drop targets
-│           └── views/                # One package per screen
+│           └── views/                # One module or package per area
 └── tests/
     ├── test_architecture_guardrails.py  # AST checks: layers, function & module size
     ├── contracts/                       # One test suite run against every database adapter
     ├── fixtures/                        # Made-up customers, PDFs & mail messages
+    ├── conftest.py                      # Temporary data folder, hidden windows & time limits
     ├── fakes.py                         # Fixed clock & other stand-ins for the outside world
+    ├── real_starts.py                   # Starts Lumara as a program of its own
     └── test_*.py                        # Deterministic unit & headless Tk smoke tests
 ```
 

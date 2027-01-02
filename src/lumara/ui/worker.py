@@ -26,8 +26,8 @@ LOG = logging.getLogger(__name__)
 
 ResultT = TypeVar("ResultT")
 
-# One long job does not block the next one. With more threads, jobs that calculate in Python would
-# freeze the window: the longest pause was 0.2 seconds with two of them, and 0.6 with four.
+# One long job does not block the next one. More threads would not finish jobs that calculate in
+# Python any sooner, because only one of them can run at a time.
 MAX_THREADS = 2
 # Short enough that a result seems to appear at once, and long enough to cost nothing noticeable.
 POLL_MILLISECONDS = 50
