@@ -386,6 +386,7 @@ lumara/
 │       │   └── secrets/              # Windows Credential Manager
 │       ├── packs/                    # Bundled General & Tax Practice pack data
 │       └── ui/                       # Thin Tkinter / ttk presentation layer
+│           ├── sign_in_window.py     # First start, sign-in & new password
 │           ├── main_window.py        # Connects the sidebar, tabs & status bar
 │           ├── sidebar.py            # List of all areas
 │           ├── record_tabs.py        # Open records in tabs
@@ -404,6 +405,7 @@ lumara/
     ├── contracts/                       # One test suite run against every database adapter
     ├── fixtures/                        # Made-up customers, PDFs & mail messages
     ├── conftest.py                      # Temporary data folder, hidden windows & time limits
+    ├── form_robot.py                    # Types & reads in a window like a person
     ├── fakes.py                         # Fixed clock & other stand-ins for the outside world
     ├── real_starts.py                   # Starts Lumara as a program of its own
     ├── running_exe.py                   # Starts Lumara.exe & uses its windows

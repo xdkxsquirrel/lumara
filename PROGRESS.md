@@ -478,3 +478,17 @@ Append-only log of completed tasks, architectural decisions, public interfaces, 
   * `Permission`, `allows(role, permission)`, `load_user_with(transaction, user_id, permission)`, and `PermissionDeniedError` in `lumara.engine.permissions`. Add each new permission to `ALLOWED_ROLES`, and to `DECISIONS` in `tests/test_permissions.py`.
   * `UserService(storage, hasher)` with `list_users`, `add_user`, `change_user`, `set_active`, and `reset_password`, and `UserSummary` in `lumara.engine.users`. The first argument of each method is the ID of the person who is signed in. Call `add_user` and `reset_password` in a background job.
   * Each change returns the new `UserSummary`. Keep it for the next change, because an older `row_version` raises `StaleRecordError`.
+
+### Issue #65 — Windows for the first start, the sign-in, and a new password
+* **Date:** 2027-01-02
+* **Changes:**
+  * Added `src/lumara/ui/sign_in_window.py` with the pages **Set up Lumara**, **Sign in**, and **Choose a new password**. Lumara does not open it yet, which is issue #66.
+  * Added `src/lumara/ui/widgets/fields.py` with a text field and a form. Every problem is shown below its field, and Enter does the same as the button.
+  * Passwords are checked in the background, so the window can be moved and closed meanwhile. After too many wrong passwords, the window counts the seconds, and the button works again by itself.
+  * Each page starts with hidden passwords. Copying from a hidden field gives only dots.
+  * Added `tests/form_robot.py`. It types, presses keys, clicks, and reads in a window like a person.
+* **Public Interfaces / Targets Available:**
+  * `SignInWindow(root, service, worker)` in `lumara.ui.sign_in_window`. Apply the theme first. `user` is the `SignedInUser` after the window has closed, or None. `close()` does the same as the X. The constructor raises a `StorageError` if the users cannot be read.
+  * `TextField(parent, label, hidden)` and `Form(parent, plans, button, on_send)` with `FieldPlan(key, label, hidden)` in `lumara.ui.widgets.fields`. The key is the field that an `InputError` names, so `show_field_problem(error)` finds its place. Call `wait` before a background job and `go_on` after it.
+  * A form with the keys `password` and `REPEATED` sends nothing while both texts are different.
+  * In a background job, catch errors that the user can correct, and return them. The worker writes every other error to the log as a mistake in Lumara.
