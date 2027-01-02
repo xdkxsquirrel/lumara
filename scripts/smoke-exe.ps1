@@ -13,12 +13,16 @@
 .PARAMETER TimeoutSeconds
     How long to wait. Lumara ends a hanging smoke test by itself after 60 seconds. The rest is for
     the first start, when the file unpacks itself and an antivirus program reads all of it.
+
+.PARAMETER HidePython
+    Hides every Python of this computer from the program, and fails if one can still be found.
 #>
 [CmdletBinding()]
 param(
     [string]$Program = "",
     [ValidateRange(1, 3600)]
-    [int]$TimeoutSeconds = 120
+    [int]$TimeoutSeconds = 120,
+    [switch]$HidePython
 )
 
 Set-StrictMode -Version Latest
@@ -27,6 +31,49 @@ $ErrorActionPreference = "Stop"
 # Lumara.exe consists of two processes. The first one unpacks the files, starts the second one, and
 # deletes the files when that one has ended. It gets this long to do so.
 $CleanupMilliseconds = 10000
+
+function New-StartInfo {
+    <#
+    .SYNOPSIS
+        Describes how to start a program without a console, and without Python if that is wanted.
+    #>
+    param([string]$File, [string]$Arguments)
+
+    $start = New-Object System.Diagnostics.ProcessStartInfo
+    $start.FileName = $File
+    $start.Arguments = $Arguments
+    # Start-Process can forget the exit code, or connect the program with this console. Every line
+    # would then appear twice.
+    $start.UseShellExecute = $false
+    $start.CreateNoWindow = $true
+    if ($HidePython) {
+        # Not the folder above it, where an installed Python puts its `py.exe`.
+        $start.EnvironmentVariables["PATH"] = [Environment]::SystemDirectory
+        foreach ($name in @($start.EnvironmentVariables.Keys)) {
+            if ($name -like "PYTHON*") {
+                $start.EnvironmentVariables.Remove($name)
+            }
+        }
+    }
+    return $start
+}
+
+function Find-Program {
+    <#
+    .SYNOPSIS
+        Returns the path of each of these programs that the tested program could start.
+    #>
+    param([string]$Names)
+
+    $where = Join-Path ([Environment]::SystemDirectory) "where.exe"
+    $start = New-StartInfo -File $where -Arguments $Names
+    $start.RedirectStandardOutput = $true
+    # It reports every missing program here.
+    $start.RedirectStandardError = $true
+    $search = [System.Diagnostics.Process]::Start($start)
+    # Its exit code is 0 as soon as it finds one of them, so only the paths count.
+    return $search.StandardOutput.ReadToEnd() -split "\r?\n" | Where-Object { $_ }
+}
 
 function Stop-Program {
     <#
@@ -56,16 +103,25 @@ if (-not (Test-Path -LiteralPath $Program -PathType Leaf)) {
     exit 1
 }
 
+if ($HidePython) {
+    # Windows always has `cmd`. A search that does not find it proves nothing.
+    if (-not (Find-Program -Names "cmd")) {
+        Write-Output "FAILED: The search for Python does not work on this computer."
+        exit 1
+    }
+    $found = @(Find-Program -Names "python python3 pythonw py pyw")
+    if ($found.Count -gt 0) {
+        Write-Output "FAILED: The program could still find Python: $($found -join ', ')"
+        exit 1
+    }
+    Write-Output "Python is hidden from the program."
+}
+
 # A new name each time, so that an old report never counts.
 $report = Join-Path ([System.IO.Path]::GetTempPath()) "lumara-smoke-$([guid]::NewGuid()).txt"
 try {
-    $start = New-Object System.Diagnostics.ProcessStartInfo
-    $start.FileName = (Resolve-Path -LiteralPath $Program).ProviderPath
-    $start.Arguments = "--headless-smoke --smoke-report `"$report`""
-    # Start-Process can forget the exit code, or connect the program with this console. Every line
-    # would then appear twice.
-    $start.UseShellExecute = $false
-    $start.CreateNoWindow = $true
+    $file = (Resolve-Path -LiteralPath $Program).ProviderPath
+    $start = New-StartInfo -File $file -Arguments "--headless-smoke --smoke-report `"$report`""
     $process = [System.Diagnostics.Process]::Start($start)
     $finished = $process.WaitForExit($TimeoutSeconds * 1000)
     if (-not $finished) {

@@ -222,6 +222,58 @@ def test_script_fails_without_a_report(line: str, temporary_folder: Path) -> Non
     assert run_script(program) == (1, [message])
 
 
+@pytest.fixture
+def python_everywhere(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Give the script a computer on which each program finds Python, like those of GitHub."""
+    monkeypatch.setenv("PATH", str(Path(sys.executable).parent), prepend=os.pathsep)
+    monkeypatch.setenv("PYTHONHOME", "C:/Python")
+    # GitHub has this one already, and writes it as `pythonLocation`.
+    monkeypatch.setenv("PYTHONLOCATION", "C:/Python")
+
+
+def read_variables(lines: list[str]) -> dict[str, str]:
+    """Read the output of `set` in capitals, because Windows keeps the first spelling of a name."""
+    return dict(line.upper().split("=", 1) for line in lines if "=" in line)
+
+
+@pytest.mark.usefixtures("python_everywhere")
+def test_script_hides_python_from_the_program(temporary_folder: Path) -> None:
+    """Only the folder of Windows is left. Without the option, the program gets everything."""
+    program = pretend_program(temporary_folder, "set> %3", "where python>> %3 2>nul")
+    code, lines = run_script(program)
+    assert (code, lines[-1].lower().endswith("python.exe")) == (0, True)
+    variables = read_variables(lines)
+    assert variables["PYTHONHOME"] == variables["PYTHONLOCATION"] == "C:/PYTHON"
+    code, lines = run_script(program, "-HidePython")
+    # `where` is the last command, and now it finds nothing.
+    assert (code, lines[0]) == (1, "Python is hidden from the program.")
+    variables = read_variables(lines)
+    assert variables["PATH"] == str(Path(os.environ["SYSTEMROOT"], "System32")).upper()
+    assert not [name for name in variables if name.startswith("PYTHON")]
+
+
+def test_script_fails_if_python_is_still_there(
+    temporary_folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Windows also looks in the current folder. The program is not started in this case."""
+    python = temporary_folder / "py.bat"
+    python.touch()
+    monkeypatch.chdir(temporary_folder)
+    program = pretend_program(temporary_folder, "echo started> %3")
+    message = f"FAILED: The program could still find Python: {python}"
+    assert run_script(program, "-HidePython") == (1, [message])
+
+
+def test_script_fails_if_the_search_does_not_work(
+    temporary_folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Without this variable, Windows finds no program at all, and so no Python either."""
+    monkeypatch.delenv("PATHEXT")
+    program = pretend_program(temporary_folder, "echo started> %3")
+    message = "FAILED: The search for Python does not work on this computer."
+    assert run_script(program, "-HidePython") == (1, [message])
+
+
 def is_running(number: int) -> bool:
     """Return True if a process with this number still works."""
     kernel = ctypes.WinDLL("kernel32")

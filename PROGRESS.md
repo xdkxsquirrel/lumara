@@ -8,7 +8,7 @@ Append-only log of completed tasks, architectural decisions, public interfaces, 
 
 ## Architecture Overview
 
-* **Status:** Milestone 1 (Project Scaffold), Milestone 2 (Paths, Settings & Logs), Milestone 3 (Local Database), and Milestone 4 (Application Window) are built. `python -m lumara` opens the window with Home and Settings. Milestone 5 (Standalone `.exe`) is in progress. No customer features exist yet.
+* **Status:** Milestone 1 (Project Scaffold), Milestone 2 (Paths, Settings & Logs), Milestone 3 (Local Database), Milestone 4 (Application Window), and Milestone 5 (Standalone `.exe`) are built, and with them Phase 1 (Foundation). `Lumara.exe` opens the window with Home and Settings. No customer features exist yet.
 * **Core Domain (`src/lumara/engine`):** Customer, case, document, questionnaire, and notification rules plus the `Protocol` ports they depend on. No GUI, SQL, network, or PDF imports.
 * **Adapters (`src/lumara/adapters`):** Implementations of engine ports: database, file vault, mail, SMS, PDF, and credential storage.
 * **Desktop UI (`src/lumara/ui`):** Tkinter / `ttk` views that call engine services through a background worker.
@@ -402,3 +402,24 @@ Append-only log of completed tasks, architectural decisions, public interfaces, 
   * Check: `.venv\Scripts\python.exe -m pytest tests/exe_checks.py -v` after a build, which takes half a minute
   * `tests/running_exe.py`: `RunningExe(program, environment)`, `Window`, `loaded_files(process_id)`, and `wait_until(condition, what)`
   * `tests/hidden_desktop.py`: `DESKTOP_NAME`
+
+### Issue #55 — Lumara.exe on GitHub
+* **Date:** 2027-01-01
+* **Changes:**
+  * Added the job `standalone-exe` to `.github/workflows/ci.yml`. It builds `Lumara.exe`, runs `tests/exe_checks.py`, and offers the file for download for 14 days as `Lumara-<version>-<commit>`.
+  * Added the job `exe-without-python`. A second computer, which has only this file and the scripts, runs the smoke test while no Python can be found.
+  * Added the option `-HidePython` to `scripts/smoke-exe.ps1`. The program then gets only `System32` as its `PATH`, and no variable that begins with `PYTHON`. The script fails if `where.exe` still finds a Python, and also if it does not find `cmd`, because the search then proves nothing.
+  * `tests/test_ci_workflow.py` also reports a missing build, check, upload, or smoke test, an upload before the check, Python on the second computer, a condition that can skip a step, and a job without a time limit.
+  * This completes Milestone 5 (Standalone `.exe`), and Phase 1 (Foundation).
+* **Exit check of the milestone**, on GitHub with temporary branches:
+
+  | Version | Build and check | Smoke test without Python |
+  |---|---|---|
+  | Real | passed | passed |
+  | The smoke test starts `python`, which GitHub has | passed | **failed**, with the report in the log |
+  | The `.exe` without its data files | **failed**, and no file was offered | did not start |
+
+* **Measurement:** The whole run takes 3 minutes and 11 seconds. The two new jobs end after 2 minutes, beside the tests, which take the longest. The download has 19 MB.
+* **Public Interfaces / Targets Available:**
+  * `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/smoke-exe.ps1 -HidePython`
+  * Download: see "Download the Newest Build" in `README.md`
