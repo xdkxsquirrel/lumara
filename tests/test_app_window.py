@@ -113,6 +113,8 @@ def test_window_opens_with_the_stored_theme(
         """Check what is on the screen."""
         opened.append(root)
         assert root.winfo_viewable()
+        # Only the smoke test hides its window from the user and from the taskbar.
+        assert (root.attributes("-alpha"), root.attributes("-toolwindow")) == (1.0, 0)
         assert (root.title(), root.winfo_class()) == ("Lumara", "Lumara")
         assert "There are no customers yet." in texts(window.tabs)
         assert texts(window.status) == []
@@ -264,12 +266,12 @@ def test_window_that_cannot_be_built(
     assert app.main([], on_ready=close_window) == app.EXIT_OK
 
 
-@pytest.mark.parametrize("part", ["resolve_paths", "upgrade_database"])
+@pytest.mark.parametrize("part", ["RunContext.current", "resolve_paths", "upgrade_database"])
 def test_unexpected_problem_before_the_window(
     part: str, monkeypatch: pytest.MonkeyPatch, message_boxes: list[tuple[str, str]]
 ) -> None:
     """A mistake in Lumara itself is no reason to disappear without a word."""
-    monkeypatch.setattr(app, part, fail)
+    monkeypatch.setattr(f"lumara.app.{part}", fail)
     assert app.main([]) == app.EXIT_FAILURE
     ((title, text),) = message_boxes
     assert title == "Lumara could not start"

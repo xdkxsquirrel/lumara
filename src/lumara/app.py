@@ -10,8 +10,9 @@ import logging
 import sys
 import tkinter as tk
 from collections.abc import Callable, Sequence
-from contextlib import suppress
-from dataclasses import dataclass
+from contextlib import ExitStack, suppress
+from dataclasses import dataclass, replace
+from functools import partial
 from pathlib import Path
 
 from lumara import __version__
@@ -22,6 +23,7 @@ from lumara.adapters.database.upgrades import UPGRADES, upgrade_database
 from lumara.adapters.runtime.display import paint_title_bar, use_full_resolution
 from lumara.adapters.runtime.log_files import LOG_NAME, start_logging, stop_logging
 from lumara.adapters.runtime.paths import (
+    DATA_DIR_VARIABLE,
     DataFolderError,
     RunContext,
     RuntimePaths,
@@ -31,8 +33,9 @@ from lumara.adapters.runtime.paths import (
 from lumara.adapters.runtime.settings_file import JsonSettingsStore
 from lumara.adapters.runtime.system_clock import SystemClock
 from lumara.engine.records import StorageError
-from lumara.engine.settings import LoadedSettings, SettingsError
+from lumara.engine.settings import AppSettings, LoadedSettings, SettingsError, Theme
 from lumara.engine.settings_editor import SettingsEditor
+from lumara.smoke import OnError, SmokeTarget, UseWindow, run_smoke
 from lumara.ui.errors import ErrorReporter, show_startup_problem
 from lumara.ui.main_window import MainWindow
 from lumara.ui.sidebar import Area
@@ -75,6 +78,17 @@ def build_parser() -> argparse.ArgumentParser:
         description="Customer and document management for client-service teams.",
     )
     parser.add_argument("--version", action="store_true", help="show the version and exit")
+    parser.add_argument(
+        "--headless-smoke",
+        action="store_true",
+        help="check that this copy of Lumara works, without a window and without your data",
+    )
+    parser.add_argument(
+        "--smoke-report",
+        type=Path,
+        metavar="FILE",
+        help="also write the result of --headless-smoke to this file",
+    )
     return parser
 
 
@@ -152,11 +166,13 @@ def _open_storage(path: Path) -> SqlStorage:
     return SqlStorage(Database(path), RECORD_TABLES, clock)
 
 
-def open_window(runtime: Runtime) -> tuple[tk.Tk, MainWindow]:
+def open_window(runtime: Runtime, on_error: OnError | None = None) -> tuple[tk.Tk, MainWindow]:
     """Build the main window with everything in it.
 
     Args:
         runtime: What `start_runtime` returned.
+        on_error: Only for the smoke test. Receives each error in a click or a timer, which the
+            user would otherwise see in a message. The window works, but nobody can see it.
 
     Returns:
         The window for Tk, whose main loop must run next, and the same window for Lumara.
@@ -169,6 +185,14 @@ def open_window(runtime: Runtime) -> tuple[tk.Tk, MainWindow]:
     # Tk makes this name the class of the window, which other programs can see.
     root = tk.Tk(className="Lumara")
     try:
+        # First, so that it also receives an error from the parts of the window.
+        if on_error is None:
+            ErrorReporter(root, str(runtime.paths.logs_dir / LOG_NAME)).install()
+        else:
+            root.report_callback_exception = lambda _kind, error, _trace: on_error(error)
+            # Fully transparent, and without a button in the taskbar. Tk would not draw anything
+            # in a window that is not open.
+            root.attributes("-alpha", 0.0, "-toolwindow", True)
         return root, _fill_window(root, runtime)
     except BaseException:
         root.destroy()
@@ -178,8 +202,6 @@ def open_window(runtime: Runtime) -> tuple[tk.Tk, MainWindow]:
 def _fill_window(root: tk.Tk, runtime: Runtime) -> MainWindow:
     """Connect the window with the settings, the log, and the background jobs."""
     paths, loaded = runtime.paths, runtime.loaded
-    # First, so that it also receives an error from the parts below.
-    ErrorReporter(root, str(paths.logs_dir / LOG_NAME)).install()
     themes = ThemeManager(root, paint_title_bar)
     themes.apply(loaded.settings.theme)
     editor = SettingsEditor(JsonSettingsStore(paths.settings_path), loaded.settings)
@@ -250,10 +272,52 @@ def main(
     Raises:
         SystemExit: With code 2 when an option is unknown, or code 0 after `--help`.
     """
-    options = build_parser().parse_args(argv)
+    parser = build_parser()
+    options = parser.parse_args(argv)
+    if options.smoke_report and not options.headless_smoke:
+        parser.error("--smoke-report needs --headless-smoke")
     if options.version:
         print(f"Lumara {__version__}")
         return EXIT_OK
+    if options.headless_smoke:
+        return _check_itself(context, options.smoke_report)
+    return _run_normally(context, on_ready)
+
+
+def _check_itself(context: RunContext | None, report_path: Path | None) -> int:
+    """Run the smoke test, and return the exit code."""
+    try:
+        passed = run_smoke(partial(_prepare_smoke, context), report_path)
+    except OSError as error:
+        print(f"The smoke test could not write its files: {error}", file=sys.stderr)
+        return EXIT_FAILURE
+    return EXIT_OK if passed else EXIT_FAILURE
+
+
+def _prepare_smoke(context: RunContext | None, data_dir: Path) -> SmokeTarget:
+    """Connect the smoke test with everything that only this module may use."""
+    context = context or RunContext.current()
+    # The chosen folder comes before every other one, so the real data stays untouched.
+    environment = {**context.environment, DATA_DIR_VARIABLE: str(data_dir)}
+    context = replace(context, environment=environment)
+    paths = resolve_paths(context)
+
+    def start(theme: Theme, use: UseWindow, on_error: OnError) -> None:
+        """Run Lumara, and show nothing to the user."""
+        JsonSettingsStore(paths.settings_path).save(AppSettings(theme=theme))
+        # Closes everything after an error too. The report has the details, so no log is needed.
+        with ExitStack() as cleanup:
+            cleanup.callback(stop_logging)
+            runtime = start_runtime(context)
+            cleanup.callback(stop_runtime, runtime)
+            root, window = open_window(runtime, on_error)
+            _run_window(root, window, use)
+
+    return SmokeTarget(start, paths.assets_dir, paths.logs_dir / LOG_NAME, paths.database_path)
+
+
+def _run_normally(context: RunContext | None, on_ready: Callable[[MainWindow], None] | None) -> int:
+    """Open the window, tell the user about every problem, and return the exit code."""
     try:
         runtime = start_runtime(context or RunContext.current())
     except (DataFolderError, SettingsError, StorageError) as error:

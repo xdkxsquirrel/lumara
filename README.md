@@ -344,7 +344,8 @@ lumara/
 ├── src/
 │   └── lumara/
 │       ├── __main__.py               # `python -m lumara` launcher
-│       ├── app.py                    # Composition root, main window, --headless-smoke
+│       ├── app.py                    # Composition root, main window, command-line options
+│       ├── smoke.py                  # The checks behind --headless-smoke
 │       ├── engine/                   # Pure Python domain core (NO GUI, SQL, or network)
 │       │   ├── models/               # Frozen dataclasses & Enums per area
 │       │   ├── ports/                # Protocol interfaces that adapters implement
@@ -677,7 +678,7 @@ flowchart LR
 * **Zero Python Prerequisite:** Bundles the Python runtime, Tcl/Tk (`tkinter`/`ttk`), SQLite, PDF libraries, drag-and-drop support, and TLS certificates inside `Lumara.exe`.
 * **Safe Read-Only vs. Writable Paths:** Bundled assets load from `sys._MEIPASS`. Customer data (`lumara.db`, `vault/`, `settings.json`, logs) never touches temporary extraction folders. It defaults to `%LOCALAPPDATA%\Lumara\`, a portable sibling `data/` directory if present, or `LUMARA_DATA_DIR`. A run from source uses `data/` in the repository, so development never opens an installed copy's data. Lumara stops with a message when it cannot find or write to the data folder, read its settings, open its log, or use its database.
 * **Data Survives Upgrades:** Replacing `Lumara.exe` leaves customer data in place. Lumara saves a backup before it upgrades the database.
-* **Automated Executable Verification:** Running `dist\Lumara.exe --headless-smoke` checks every bundled import, the database setup, and a headless Tkinter start and stop, then exits `0`. The executable is built from Milestone 5 onward, so packaging problems surface early.
+* **Automated Executable Verification:** Running `dist\Lumara.exe --headless-smoke` starts Lumara with a temporary data folder and an invisible window. It reads the bundled files, creates a database, opens every area in both themes, runs a background job, and closes everything, then exits `0`. Any problem exits `1`, also when nothing happens for a minute. The `.exe` has no console, so `--smoke-report FILE` writes the result to a file. The executable is built from Milestone 5 onward, so packaging problems surface early.
 
 ---
 
@@ -773,6 +774,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check-boundary.ps1
 # 3. Launch the desktop application from source with separate development data
 $env:LUMARA_DATA_DIR = ".scratch\dev-data"
 .venv\Scripts\python.exe -m lumara
+
+# Check that this copy works, without a visible window and without your data
+.venv\Scripts\python.exe -m lumara --headless-smoke
 
 # 4. Build and smoke-test the standalone Windows executable
 .venv\Scripts\python.exe -m PyInstaller --noconfirm --clean packaging/lumara.spec

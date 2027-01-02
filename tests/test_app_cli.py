@@ -52,7 +52,8 @@ def test_help_option_describes_the_options(capsys: pytest.CaptureFixture[str]) -
     assert raised.value.code == 0
     captured = capsys.readouterr()
     assert captured.out.startswith("usage: lumara ")
-    assert "--version" in captured.out
+    for option in ("--version", "--headless-smoke", "--smoke-report FILE"):
+        assert option in captured.out
     assert captured.err == ""
 
 
