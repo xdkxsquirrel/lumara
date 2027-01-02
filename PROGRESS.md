@@ -434,3 +434,18 @@ Append-only log of completed tasks, architectural decisions, public interfaces, 
 * **Public Interfaces / Targets Available:**
   * `ReadTransaction.find(kind, **fields) -> list[Stored]`, such as `find(User, username="jane")`. None finds an empty optional field. It also works in a write transaction. It is for short lists only.
   * `ChoiceText(choices)` and `YesNo` in `lumara.adapters.database.columns`. Each value of the enum must be text.
+
+### Issue #62 — User accounts
+* **Date:** 2027-01-01
+* **Changes:**
+  * Added `src/lumara/engine/models/users.py` with the first business record of Lumara, and the rules for usernames and full names.
+  * Added `src/lumara/engine/input_errors.py`. An `InputError` names the field of a form, and never repeats what was typed.
+  * Added the table `users` and the first upgrade, "add users". A database from an earlier Lumara gets the table at the next start.
+  * A username has one spelling: "Jane", "JANE", and "jane" are the same user. The database refuses a second one, and `User` refuses another spelling.
+  * `tests/test_database_upgrades.py` pins the name and the result of each released upgrade in `RELEASED`, so that nobody changes one by accident.
+  * The tests no longer expect a fixed number of upgrades. `use_samples` in `tests/test_app_startup.py` adds its tables after the real ones.
+* **Public Interfaces / Targets Available:**
+  * `User`, `Role`, `check_username(text)`, and `check_full_name(text)` in `lumara.engine.models.users`
+  * `InputError(field, message)` in `lumara.engine.input_errors`
+  * `view.find(User, username=check_username(text))` finds a user. Use `check_username` for saving and for searching.
+  * A new upgrade also needs an entry in `RELEASED`.

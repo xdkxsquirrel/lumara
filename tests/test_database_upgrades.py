@@ -17,7 +17,7 @@ from uuid import UUID
 import pytest
 from sqlalchemy import Column, Connection, ForeignKey, Integer, MetaData, Text, insert, select
 
-from database_checks import find_schema_differences
+from database_checks import describe_schema, find_schema_differences
 from fakes import START, FixedClock
 from lumara.adapters.database import connection as connection_module
 from lumara.adapters.database import upgrades as upgrades_module
@@ -26,6 +26,7 @@ from lumara.adapters.database.connection import Database
 from lumara.adapters.database.tables import NAMING_RULE
 from lumara.adapters.database.upgrades import (
     FINISHED_UPGRADES,
+    UPGRADES,
     Upgrade,
     UpgradeResult,
     upgrade_database,
@@ -218,6 +219,53 @@ def test_finished_database_is_not_touched(old_path: Path) -> None:
         start = time.monotonic()
         assert upgrade(old_path, STEPS[:1]) == UpgradeResult(1, 1)
         assert time.monotonic() - start < connection_module.BUSY_WAIT_SECONDS
+
+
+# --- Lumara's own upgrades -----------------------------------------------------------------
+
+# The name of each released upgrade, and what it adds. An entry never changes, because databases
+# out there have already run the upgrade, and would miss a correction. Add a new upgrade instead.
+RELEASED = {
+    "add users": {
+        "users: column id TEXT required",
+        "users: column created_at TEXT required",
+        "users: column updated_at TEXT required",
+        "users: column row_version INTEGER required",
+        "users: column username TEXT required",
+        "users: column full_name TEXT required",
+        "users: column role TEXT required",
+        "users: column password_hash TEXT required",
+        "users: column must_change_password INTEGER required",
+        "users: column is_active INTEGER required",
+        "users: key pk_users (id)",
+        "users: unique uq_users_username (username)",
+        "users: rule ck_users_row_version row_version >= 1",
+        "users: strict",
+    }
+}
+
+
+def test_released_upgrade_never_changes(path: Path) -> None:
+    """Each one is applied to a database of the version before it."""
+    upgrade(path, ())
+    # A database with another name in its history is refused.
+    assert [step.name for step in UPGRADES] == list(RELEASED)
+    for number, added in enumerate(RELEASED.values(), start=1):
+        before = describe_schema(path)
+        assert upgrade(path, UPGRADES[:number]) == UpgradeResult(number - 1, number)
+        assert describe_schema(path) - before == added
+
+
+def test_database_of_an_earlier_lumara_keeps_its_history(path: Path) -> None:
+    """Only the new entries get the time of the new start."""
+    first, later = FixedClock(), FixedClock(START + timedelta(days=30))
+    upgrade_database(path, UPGRADES[:-1], first)
+    before = rows(path, "SELECT * FROM schema_upgrades")
+    upgrade_database(path, UPGRADES, later)
+    after = rows(path, "SELECT * FROM schema_upgrades")
+    assert after[:-1] == before
+    assert after[-1] == (len(UPGRADES), UPGRADES[-1].name, "2026-07-31T18:30:15.123456Z")
+    assert rows(path, "SELECT * FROM users") == []
 
 
 # --- Databases that are refused ------------------------------------------------------------

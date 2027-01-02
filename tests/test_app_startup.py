@@ -21,7 +21,7 @@ from fakes import FixedClock
 from lumara import app
 from lumara.adapters.database import connection as connection_module
 from lumara.adapters.database.storage import SqlStorage
-from lumara.adapters.database.upgrades import Upgrade, upgrade_database
+from lumara.adapters.database.upgrades import UPGRADES, Upgrade, upgrade_database
 from lumara.adapters.runtime.log_files import stop_logging
 from lumara.adapters.runtime.paths import DATA_DIR_VARIABLE, DataMode, RunContext, resolve_paths
 from lumara.engine.settings import LogLevel
@@ -39,6 +39,9 @@ from storage_samples import RECORD_TABLES, TABLES, Person
 pytestmark = pytest.mark.usefixtures("hidden_desktop")
 
 PRIVATE = "Jane Example"
+NEWEST = len(UPGRADES)
+# An upgrade that comes after all real ones.
+SAMPLES = Upgrade(NEWEST + 1, "add samples", TABLES.create_all)
 
 
 @pytest.fixture(autouse=True)
@@ -109,9 +112,9 @@ def log_messages(data_dir: Path) -> list[str]:
 
 
 def use_samples(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Give Lumara a first upgrade with tables, because the real ones come in Milestone 6."""
-    monkeypatch.setattr(app, "UPGRADES", (Upgrade(1, "add samples", TABLES.create_all),))
-    monkeypatch.setattr(app, "RECORD_TABLES", RECORD_TABLES)
+    """Give Lumara the tables of a later version, in addition to its own."""
+    monkeypatch.setattr(app, "UPGRADES", (*UPGRADES, SAMPLES))
+    monkeypatch.setattr(app, "RECORD_TABLES", {**app.RECORD_TABLES, **RECORD_TABLES})
 
 
 # --- A normal start ------------------------------------------------------------------------
@@ -132,7 +135,7 @@ def test_first_start_creates_the_log_and_the_database(
     assert log_messages(data_dir) == [
         f"INFO lumara.app Started Lumara {lumara.__version__} with {mode}",
         "INFO lumara.app Created a new database",
-        "INFO lumara.app Opened the database with upgrade 0",
+        f"INFO lumara.app Opened the database with upgrade {NEWEST}",
     ]
     captured = capsys.readouterr()
     assert (captured.out, captured.err) == ("", "")
@@ -192,19 +195,24 @@ def test_later_start_keeps_every_record(
     assert "INFO lumara.app Created a new database" in log_messages(data_dir)[:3]
     assert log_messages(data_dir)[3:] == [
         f"INFO lumara.app Started Lumara {lumara.__version__} with {mode}",
-        "INFO lumara.app Opened the database with upgrade 1",
+        f"INFO lumara.app Opened the database with upgrade {NEWEST + 1}",
     ]
 
 
-def test_start_upgrades_an_older_database(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The log says from which version the database came."""
+@pytest.mark.parametrize("before", range(NEWEST + 1))
+def test_start_upgrades_an_older_database(
+    before: int, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A database from every earlier version works, and the log says where it came from."""
     context, data_dir = pretend_installation(tmp_path, DataMode.INSTALLED)
-    assert start(context) == app.EXIT_OK
+    with monkeypatch.context() as earlier:
+        earlier.setattr(app, "UPGRADES", UPGRADES[:before])
+        assert start(context) == app.EXIT_OK
     use_samples(monkeypatch)
     assert start(context) == app.EXIT_OK
     assert log_messages(data_dir)[4:] == [
-        "INFO lumara.app Upgraded the database from 0 to 1",
-        "INFO lumara.app Opened the database with upgrade 1",
+        f"INFO lumara.app Upgraded the database from {before} to {NEWEST + 1}",
+        f"INFO lumara.app Opened the database with upgrade {NEWEST + 1}",
     ]
 
 
@@ -284,7 +292,7 @@ def damage(path: Path) -> None:
 
 def use_newer_version(path: Path) -> None:
     """Create a database with an upgrade that this version does not have."""
-    upgrade_database(path, (Upgrade(1, "from the future", TABLES.create_all),), FixedClock())
+    upgrade_database(path, (*UPGRADES, SAMPLES), FixedClock())
 
 
 def use_other_program(path: Path) -> None:
@@ -420,7 +428,8 @@ def test_windows_that_start_together(tmp_path: Path) -> None:
     assert problems == [""] * count
     assert [window.returncode for window in windows] == [app.EXIT_OK] * count
     messages = log_messages(data_dir)
-    assert messages.count("INFO lumara.app Opened the database with upgrade 0") == count
+    opened = f"INFO lumara.app Opened the database with upgrade {NEWEST}"
+    assert messages.count(opened) == count
     assert messages.count("INFO lumara.app Created a new database") == 1
     assert files_in(data_dir) == {data_dir / "logs" / "lumara.log", data_dir / "lumara.db"}
 

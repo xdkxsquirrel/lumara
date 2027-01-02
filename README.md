@@ -354,6 +354,7 @@ lumara/
 │       ├── smoke.py                  # The checks behind --headless-smoke
 │       ├── engine/                   # Pure Python domain core (NO GUI, SQL, or network)
 │       │   ├── models/               # Frozen dataclasses & Enums per area
+│       │   │   └── users.py          # Who can sign in, roles & rules for usernames
 │       │   ├── ports/                # Protocol interfaces that adapters implement
 │       │   ├── customers.py          # People, companies, relationships & duplicates
 │       │   ├── cases.py              # Ownership, next actions, closing & reopening
@@ -367,6 +368,7 @@ lumara/
 │       │   ├── automation.py         # Triggers, conditions, actions & due jobs
 │       │   ├── packs.py              # Industry pack validation & install
 │       │   ├── permissions.py        # Roles & record visibility
+│       │   ├── input_errors.py       # What is wrong with a field that the user has typed
 │       │   ├── settings.py           # Settings for one computer & their allowed values
 │       │   ├── settings_editor.py    # Changes one setting & keeps all others
 │       │   ├── records.py            # ID, times & version of stored records, storage errors
@@ -471,8 +473,10 @@ erDiagram
     USERS {
         TEXT id PK
         TEXT username UK
-        TEXT password_hash
+        TEXT full_name
         TEXT role
+        TEXT password_hash
+        INTEGER must_change_password
         INTEGER is_active
     }
 
