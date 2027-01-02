@@ -205,17 +205,15 @@ def fail_during_the_build(parent: tk.Misc) -> HomeView:
     return HomeView(parent)
 
 
-def fail_during_the_job(parent: tk.Misc) -> HomeView:
-    """Build an area with a timer that fails when all areas are open."""
-    # Opening both areas needs less than this.
-    parent.after(500, fail)
-    return HomeView(parent)
+def fail_during_the_job(worker: WorkerController, *_: object) -> None:
+    """Start a timer that fails, and no job. All areas are open by now."""
+    worker._scheduler.after(0, fail)
 
 
-def close_during_the_job(parent: tk.Misc) -> HomeView:
-    """Build an area that closes the window when all areas are open."""
-    parent.after(500, parent.winfo_toplevel().destroy)
-    return HomeView(parent)
+def close_during_the_job(worker: WorkerController, *_: object) -> None:
+    """Close the window soon, and start no job. All areas are open by now."""
+    window = worker._scheduler
+    window.after(0, window.destroy)
 
 
 def log_at(level: int) -> Callable[[tk.Misc], HomeView]:
@@ -325,21 +323,20 @@ def test_broken_part_fails(
 
 
 @pytest.mark.parametrize(
-    ("build", "expected"),
+    ("submit_job", "expected"),
     [
         (fail_during_the_job, "ValueError: planted"),
         (close_during_the_job, "SmokeError: The job did not run in the background"),
     ],
 )
 def test_job_without_a_result_fails(
-    build: Callable[[tk.Misc], HomeView],
+    submit_job: Callable[..., None],
     expected: str,
     report: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Nothing else ends the main loop here, because the job never does."""
-    monkeypatch.setattr(WorkerController, "submit_job", lambda *_: None)
-    monkeypatch.setattr(app, "HomeView", build)
+    monkeypatch.setattr(WorkerController, "submit_job", submit_job)
     code, lines = run(report)
     assert code == app.EXIT_FAILURE
     assert lines[1] == f"FAILED: light theme: {expected}"
@@ -431,6 +428,28 @@ import runpy
 sys.argv[:] = ["lumara", "--headless-smoke"]
 runpy.run_module("lumara", run_name="__main__")
 """
+
+
+CLEAN_UP_IN_THE_JOB = f"""
+import gc
+from lumara import smoke
+
+# Python now cleans up only when it is told to, so the result is the same in every run.
+gc.disable()
+find_thread = smoke._find_thread
+
+def clean_up(control):
+    gc.collect()
+    return find_thread(control)
+
+smoke._find_thread = clean_up
+{LAUNCH}"""
+
+
+def test_background_job_finds_nothing_of_a_closed_window(tmp_path: Path) -> None:
+    """Deleting the first window there ends the program with Tk 8.6, and is a warning with Tk 9."""
+    result = run_script(tmp_path / "data", CLEAN_UP_IN_THE_JOB)
+    assert (result.returncode, result.stderr) == (app.EXIT_OK, "")
 
 
 def test_real_program_passes(tmp_path: Path) -> None:

@@ -4,17 +4,13 @@ from __future__ import annotations
 
 import traceback
 from collections.abc import Callable, Iterator
-from contextlib import closing
 from dataclasses import FrozenInstanceError, replace
 from pathlib import Path
 
 import pytest
 
 from fakes import FixedClock
-from lumara.adapters.database.connection import Database
 from lumara.adapters.database.storage import SqlStorage
-from lumara.adapters.database.tables import RECORD_TABLES
-from lumara.adapters.database.upgrades import UPGRADES, upgrade_database
 from lumara.engine.input_errors import InputError
 from lumara.engine.models.users import (
     MAX_FULL_NAME_LENGTH,
@@ -25,6 +21,7 @@ from lumara.engine.models.users import (
     check_username,
 )
 from lumara.engine.records import StorageError
+from storage_samples import open_lumara
 
 HASH = "a-made-up-hash"
 # Every alphabet of Unicode is below this number. Only Chinese characters come after it.
@@ -35,9 +32,7 @@ JANE = User("jane", "Jane Example", Role.ADMINISTRATOR, HASH, False, True)
 @pytest.fixture(name="storage")
 def storage_fixture(tmp_path: Path) -> Iterator[SqlStorage]:
     """Yield a new database with Lumara's own tables."""
-    path = tmp_path / "lumara.db"
-    upgrade_database(path, UPGRADES, FixedClock())
-    with closing(SqlStorage(Database(path), RECORD_TABLES, FixedClock())) as storage:
+    with open_lumara(tmp_path / "lumara.db", FixedClock()) as storage:
         yield storage
 
 

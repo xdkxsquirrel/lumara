@@ -424,6 +424,8 @@ def test_processes_that_start_together(old_path: Path) -> None:
     pipes = {"stdout": subprocess.PIPE, "stderr": subprocess.PIPE, "encoding": "utf-8"}
     windows = [subprocess.Popen(command, **pipes) for _ in range(4)]
     output = [window.communicate(timeout=LAUNCH_TIMEOUT_SECONDS) for window in windows]
+    # A program that Windows has ended says nothing, so its number is the only hint.
+    assert [window.returncode for window in windows] == [0] * 4, output
     assert sorted(output) == [("1 3\n", ""), ("3 3\n", ""), ("3 3\n", ""), ("3 3\n", "")]
     assert rows(old_path, "SELECT * FROM note") == notes
 

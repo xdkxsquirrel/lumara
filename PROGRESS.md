@@ -449,3 +449,19 @@ Append-only log of completed tasks, architectural decisions, public interfaces, 
   * `InputError(field, message)` in `lumara.engine.input_errors`
   * `view.find(User, username=check_username(text))` finds a user. Use `check_username` for saving and for searching.
   * A new upgrade also needs an entry in `RELEASED`.
+
+### Issue #63 — Passwords and the sign-in service
+* **Date:** 2027-01-02
+* **Changes:**
+  * Added `src/lumara/engine/passwords.py`. It stores passwords with `scrypt`, and refuses new ones that are easy to guess.
+  * Added `src/lumara/engine/sign_in.py`. It creates the first administrator, signs people in, confirms a password for the lock, and changes the own password. No window uses it yet.
+  * Five wrong passwords in a row for one username start a pause of 30 seconds. An unknown username behaves like a known one.
+  * Added ADR-0004 with the reasons and the limits.
+  * Added `open_lumara(path, clock)` to `tests/storage_samples.py`. It opens a database with Lumara's own tables.
+  * Corrected the smoke test, which opens two windows after each other. It now cleans up the first one itself. Before, a background job could do this, and that sometimes ended the program with Tk 8.6.
+  * Two tests of the smoke test no longer expect that both areas open within half a second, which failed on a busy computer.
+* **Public Interfaces / Targets Available:**
+  * `PasswordHasher(cost)` with `hash`, `verify`, `needs_update`, and `decoy`, and `check_new_password(password, username)` in `lumara.engine.passwords`. Tests use the cost 2.
+  * `SignInService(storage, hasher, clock)` with `needs_setup`, `create_first_administrator`, `sign_in`, `confirm_password`, and `change_own_password` in `lumara.engine.sign_in`. Call them in a background job.
+  * `SignedInUser` is what windows get. `SignInError` is for the user to read. `SignInPausedError.remaining` is the time until the next try, and `AlreadySetUpError` means that another window was faster.
+  * In `change_own_password`, an `InputError` is about the new password, and a `SignInError` about the current one.

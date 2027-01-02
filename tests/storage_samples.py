@@ -1,4 +1,4 @@
-"""Made-up records, and each database that the storage contract is checked on."""
+"""Made-up records, each database that the storage contract is checked on, and a real one."""
 
 from __future__ import annotations
 
@@ -22,6 +22,8 @@ from lumara.adapters.database.columns import (
 from lumara.adapters.database.connection import Database
 from lumara.adapters.database.storage import SqlStorage
 from lumara.adapters.database.tables import NAMING_RULE
+from lumara.adapters.database.tables import RECORD_TABLES as LUMARA_TABLES
+from lumara.adapters.database.upgrades import UPGRADES, upgrade_database
 from lumara.engine.ports.clock import Clock
 from lumara.engine.ports.storage import Storage
 
@@ -90,6 +92,19 @@ def create_sqlite(folder: Path, clock: Clock) -> OpenWindow:
             yield storage
 
     return open_window
+
+
+@contextmanager
+def open_lumara(path: Path, clock: Clock) -> Iterator[SqlStorage]:
+    """Open a database with Lumara's own tables, like a start of Lumara does.
+
+    Args:
+        path: The database file. It is created when it is missing.
+        clock: Gives the time of each save.
+    """
+    upgrade_database(path, UPGRADES, clock)
+    with closing(SqlStorage(Database(path), LUMARA_TABLES, clock)) as storage:
+        yield storage
 
 
 # Every database that Lumara supports. Milestone 75 adds PostgreSQL here.
