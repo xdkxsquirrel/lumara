@@ -369,6 +369,8 @@ lumara/
 │       │   ├── packs.py              # Industry pack validation & install
 │       │   ├── permissions.py        # Roles & record visibility
 │       │   ├── input_errors.py       # What is wrong with a field that the user has typed
+│       │   ├── passwords.py          # Stored form of passwords & rules for new ones
+│       │   ├── sign_in.py            # First administrator, sign-in & pause after wrong tries
 │       │   ├── settings.py           # Settings for one computer & their allowed values
 │       │   ├── settings_editor.py    # Changes one setting & keeps all others
 │       │   ├── records.py            # ID, times & version of stored records, storage errors
@@ -650,7 +652,7 @@ Lumara will hold private customer information, including tax documents, so prote
 
 | Area | Protection |
 |---|---|
-| **Sign-in** | Individual user accounts with salted `scrypt` password hashes, Administrator and Staff roles, and automatic locking when idle. |
+| **Sign-in** | Individual user accounts with salted `scrypt` password hashes, a pause after five wrong passwords, Administrator and Staff roles, and automatic locking when idle. |
 | **Sensitive Fields & Files** | Encrypted with AES-256-GCM. The key is kept in Windows Credential Manager, with a recovery key for the administrator to store safely elsewhere. |
 | **Backups** | Encrypted, verified after creation, and restorable on another PC with the recovery key. |
 | **Email & SMS Credentials** | Stored in Windows Credential Manager, never in the database, settings file, or logs. |

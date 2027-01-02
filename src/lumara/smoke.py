@@ -7,6 +7,7 @@ nobody has to click. The finished program has no console, so the result can also
 from __future__ import annotations
 
 import faulthandler
+import gc
 import os
 import shutil
 import sys
@@ -185,9 +186,10 @@ class _Visit:
         self._end()
 
     def _end(self) -> None:
-        """Close the window, which also ends the main loop."""
-        if self._window is not None:
-            self._window.close()
+        """Close the window, which also ends the main loop, and forget it."""
+        window, self._window = self._window, None
+        if window is not None:
+            window.close()
 
 
 def _check_start(target: SmokeTarget, theme: Theme) -> None:
@@ -198,6 +200,10 @@ def _check_start(target: SmokeTarget, theme: Theme) -> None:
     """
     visit = _Visit()
     target.start(theme, visit.use, visit.fail)
+    # The parts of a closed window refer to each other, so Python deletes them at some later time,
+    # and in whichever thread is running then. With Tk 8.6, a background thread of the next window
+    # would end the whole program by doing this.
+    gc.collect()
     if visit.errors:
         raise visit.errors[0]
     if visit.threads in ([], [threading.get_ident()]):
