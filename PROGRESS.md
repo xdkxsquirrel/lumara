@@ -333,6 +333,7 @@ Append-only log of completed tasks, architectural decisions, public interfaces, 
   * `app.main` sets a shorter switch interval for Python. Without it, every call to Tk waited for a job that calculates, and Settings needed 246 milliseconds to open instead of 4.
   * Exit check of the milestone, in a real program: while a job calculates in Python, the longest pause of the window was 0.03 seconds, and the Cancel button stops the job. A job that ignores the cancel does not keep the program running.
   * Added `tests/test_app_window.py` and `tests/real_starts.py`. `tests/conftest.py` replaces the message box of Windows, and closes a forgotten window after 20 seconds.
+  * A check on GitHub waited 15 minutes, because a failed test had left a window open and the next start waited for it. `app.main` now closes its window after an error too. pytest runs with `--capture=sys`, because Tk sometimes did not find its own files with the default, and ends a run after a test has worked for two minutes.
 * **Public Interfaces / Targets Available:**
   * `lumara.app.main(argv, context, on_ready)`. `on_ready` gets the open `MainWindow` and may close it. An error in it ends the program.
   * `lumara.app.open_window(runtime)` returns the Tk window and the `MainWindow`. Add new areas to the list in `_fill_window`.

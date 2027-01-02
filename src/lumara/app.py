@@ -10,6 +10,7 @@ import logging
 import sys
 import tkinter as tk
 from collections.abc import Callable, Sequence
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -216,12 +217,18 @@ def _report_failed_start(message: str) -> int:
 def _run_window(
     root: tk.Tk, window: MainWindow, on_ready: Callable[[MainWindow], None] | None
 ) -> None:
-    """Let the user work until the window is closed."""
-    if on_ready is not None:
-        # Tk puts a new window on the screen only when it handles its waiting work.
-        root.update()
-        on_ready(window)
-    root.mainloop()
+    """Let the user work until the window is closed. No window is left after an error."""
+    try:
+        if on_ready is not None:
+            # Tk puts a new window on the screen only when it handles its waiting work.
+            root.update()
+            on_ready(window)
+        root.mainloop()
+    except BaseException:
+        # It may be closed already. The first error is the one that matters.
+        with suppress(tk.TclError):
+            root.destroy()
+        raise
 
 
 def main(

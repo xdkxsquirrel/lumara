@@ -28,8 +28,9 @@ jobs:
     name: Python Quality Gates (${{ matrix.python-version }})
     # Lumara ships as a Windows program.
     runs-on: windows-latest
-    # A normal run takes a few minutes. This stops a hung test long before GitHub's 6-hour limit.
-    timeout-minutes: 15
+    # A normal run takes two minutes. pytest ends a hung test by itself, and this ends every other
+    # step that hangs, long before GitHub's 6-hour limit.
+    timeout-minutes: 8
     strategy:
       # Let both versions finish, so a failure shows whether it affects one or both.
       fail-fast: false

@@ -46,23 +46,28 @@ def close_forgotten_windows(monkeypatch: pytest.MonkeyPatch) -> None:
 
     def mainloop(window: tk.Misc, threshold: int = 0) -> None:
         """Let the window work, but not without an end."""
+        try:
+            window.winfo_exists()
+        except tk.TclError:
+            # The window is closed already. Tk would still wait for every other main window, such
+            # as one that an earlier test has left open.
+            return
         forgotten: list[bool] = []
 
         def give_up() -> None:
-            """Close the window. An error here would only reach the window itself."""
+            """End the main loop, which works even if other windows are open."""
             forgotten.append(True)
-            window.winfo_toplevel().destroy()
+            window.quit()
 
-        timer = ""
-        # The window may be closed already. The main loop then ends at once.
-        with suppress(tk.TclError):
-            timer = window.after(round(FORGOTTEN_SECONDS * 1000), give_up)
+        timer = window.after(round(FORGOTTEN_SECONDS * 1000), give_up)
         try:
             original(window, threshold)
         finally:
-            with suppress(tk.TclError, ValueError):
+            with suppress(tk.TclError):
                 window.after_cancel(timer)
         if forgotten:
+            with suppress(tk.TclError):
+                window.winfo_toplevel().destroy()
             pytest.fail(f"A window was still open after {FORGOTTEN_SECONDS} seconds")
 
     monkeypatch.setattr(tk.Misc, "mainloop", mainloop)
@@ -85,8 +90,9 @@ def hidden_desktop() -> None:
 def open_main_window() -> tk.Tk:
     """Return a new main window, and try again if Tk cannot read its own files.
 
-    Each window reads dozens of files of the Python installation. On GitHub, Windows has refused
-    one of them for a moment, and the next test could read it again.
+    Each window reads dozens of files of the Python installation. With pytest's `--capture=fd`, Tk
+    sometimes does not find one of them. `pyproject.toml` chooses another way for this reason, but
+    someone can still ask for the old one.
     """
     # Two more tries. A file that is really missing still fails the test.
     for pause_seconds in (0.5, 2.0):

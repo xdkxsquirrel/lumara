@@ -307,6 +307,32 @@ def test_forgotten_window_fails_its_test(monkeypatch: pytest.MonkeyPatch) -> Non
         app.main([])
 
 
+def test_error_in_on_ready_leaves_no_window() -> None:
+    """The main loop of a later start would also wait for a window that is still open."""
+    opened: list[tk.Tk] = []
+
+    def crash(window: MainWindow) -> None:
+        """Fail like a mistake in a test."""
+        root = window.tabs.winfo_toplevel()
+        assert isinstance(root, tk.Tk)
+        opened.append(root)
+        raise ValueError(PRIVATE)
+
+    with pytest.raises(ValueError, match=PRIVATE):
+        app.main([], on_ready=crash)
+    with pytest.raises(tk.TclError, match="destroyed"):
+        opened[0].winfo_exists()
+
+
+def test_window_of_another_test_does_not_block_a_start() -> None:
+    """A run on GitHub waited 15 minutes for such a window, until GitHub stopped it."""
+    forgotten = tk.Tk()
+    try:
+        assert app.main([], on_ready=close_window) == app.EXIT_OK
+    finally:
+        forgotten.destroy()
+
+
 # --- Slow jobs in a real program -----------------------------------------------------------
 
 # A job can only be added through the worker, which `main` keeps to itself.
