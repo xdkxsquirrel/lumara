@@ -92,5 +92,10 @@ class Storage(Protocol):
         """Open a transaction that saves all of its changes at the end of the block.
 
         After any error in the block, none of its changes are saved.
+
+        What the block has read is still true when it saves, also in records that it does not
+        change. A rule can therefore depend on another record, such as the role of a user. If
+        someone else changes that record first, this block either waits and reads the new value, or
+        fails with a `StorageError`.
         """
         ...

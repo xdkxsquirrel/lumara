@@ -465,3 +465,16 @@ Append-only log of completed tasks, architectural decisions, public interfaces, 
   * `SignInService(storage, hasher, clock)` with `needs_setup`, `create_first_administrator`, `sign_in`, `confirm_password`, and `change_own_password` in `lumara.engine.sign_in`. Call them in a background job.
   * `SignedInUser` is what windows get. `SignInError` is for the user to read. `SignInPausedError.remaining` is the time until the next try, and `AlreadySetUpError` means that another window was faster.
   * In `change_own_password`, an `InputError` is about the new password, and a `SignInError` about the current one.
+
+### Issue #64 — Permissions and the service for users
+* **Date:** 2027-01-02
+* **Changes:**
+  * Added `src/lumara/engine/permissions.py`. It decides which role may do what, and looks at the newest role of a person instead of the one at the sign-in.
+  * Added `src/lumara/engine/users.py`. Administrators can list, add, and change users, turn accounts off and on, and set a temporary password. No window uses it yet.
+  * Nobody can change their own role or turn off their own account. At least one active administrator is therefore always left, also when two of them change each other at the same moment.
+  * The `Storage` port now promises that everything a `write()` block has read is still true when it saves. SQLite did this already, and the contract tests check it for every later database.
+  * Moved the made-up users and `SlowHasher` from `tests/test_sign_in.py` to `tests/user_samples.py`.
+* **Public Interfaces / Targets Available:**
+  * `Permission`, `allows(role, permission)`, `load_user_with(transaction, user_id, permission)`, and `PermissionDeniedError` in `lumara.engine.permissions`. Add each new permission to `ALLOWED_ROLES`, and to `DECISIONS` in `tests/test_permissions.py`.
+  * `UserService(storage, hasher)` with `list_users`, `add_user`, `change_user`, `set_active`, and `reset_password`, and `UserSummary` in `lumara.engine.users`. The first argument of each method is the ID of the person who is signed in. Call `add_user` and `reset_password` in a background job.
+  * Each change returns the new `UserSummary`. Keep it for the next change, because an older `row_version` raises `StaleRecordError`.

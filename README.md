@@ -368,6 +368,7 @@ lumara/
 │       │   ├── automation.py         # Triggers, conditions, actions & due jobs
 │       │   ├── packs.py              # Industry pack validation & install
 │       │   ├── permissions.py        # Roles & record visibility
+│       │   ├── users.py              # Adds, changes & turns off the people who can sign in
 │       │   ├── input_errors.py       # What is wrong with a field that the user has typed
 │       │   ├── passwords.py          # Stored form of passwords & rules for new ones
 │       │   ├── sign_in.py            # First administrator, sign-in & pause after wrong tries

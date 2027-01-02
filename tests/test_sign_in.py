@@ -18,9 +18,9 @@ from lumara.adapters.database import connection as connection_module
 from lumara.adapters.database.storage import SqlStorage
 from lumara.adapters.runtime.log_format import SafeFormatter
 from lumara.engine.input_errors import InputError
-from lumara.engine.models.users import Role, User
+from lumara.engine.models.users import Role
 from lumara.engine.passwords import PasswordHasher
-from lumara.engine.records import RecordNotFoundError, StaleRecordError, StorageError, Stored
+from lumara.engine.records import RecordNotFoundError, StaleRecordError, StorageError
 from lumara.engine.sign_in import (
     AlreadySetUpError,
     SignedInUser,
@@ -29,41 +29,17 @@ from lumara.engine.sign_in import (
     SignInService,
 )
 from storage_samples import open_lumara
+from user_samples import LOW_COST, PASSWORD, SlowHasher, add_user, change_user, load_users
 
-# The lowest numbers that scrypt allows, so that the tests are fast.
-LOW_COST, NEXT_COST = 2, 4
-PASSWORD, WRONG, NEW = "correct horse battery", "wrong horse battery", "another good sentence"
+# More work than the usual hash of a test.
+NEXT_COST = 2 * LOW_COST
+WRONG, NEW = "wrong horse battery", "another good sentence"
 SAME_MESSAGE = "The username or the password is not right."
 TURNED_OFF = "This account is turned off. Ask an administrator."
 JUST_BEFORE = timedelta(seconds=30) - timedelta(microseconds=1)
 # Threads that wait for each other need milliseconds. Without a limit, a mistake in the service
 # would let the test wait forever instead of failing.
 TOGETHER_SECONDS = 5
-
-
-class SlowHasher(PasswordHasher):
-    """Does something else during each calculation, as another window could.
-
-    Attributes:
-        calls: How many passwords were checked.
-        meanwhile: What happens during each calculation.
-    """
-
-    def __init__(self, cost: int = LOW_COST) -> None:
-        super().__init__(cost)
-        self.calls = 0
-        self.meanwhile: Callable[[], object] = lambda: None
-
-    def hash(self, password: str) -> str:
-        """Calculate a new hash."""
-        self.meanwhile()
-        return super().hash(password)
-
-    def verify(self, password: str, stored: str) -> bool:
-        """Check a password."""
-        self.calls += 1
-        self.meanwhile()
-        return super().verify(password, stored)
 
 
 @pytest.fixture(name="clock")
@@ -95,27 +71,6 @@ def service_fixture(storage: SqlStorage, hasher: SlowHasher, clock: FixedClock) 
 def jane_fixture(service: SignInService) -> SignedInUser:
     """Set up Lumara, and return the first administrator."""
     return service.create_first_administrator("Jane", "Jane Example", PASSWORD)
-
-
-def add_user(storage: SqlStorage, username: str, **changes: object) -> Stored[User]:
-    """Save another user with the usual password."""
-    password_hash = PasswordHasher(LOW_COST).hash(PASSWORD)
-    user = User(username, "Sam Example", Role.STAFF, password_hash, False, True)
-    with storage.write() as work:
-        return work.add(replace(user, **changes))
-
-
-def change_user(storage: SqlStorage, user_id: object, **changes: object) -> None:
-    """Change a user like an administrator in another window does."""
-    with storage.write() as work:
-        (record,) = [user for user in work.find(User) if user.id == user_id]
-        work.save(replace(record, value=replace(record.value, **changes)))
-
-
-def load_users(storage: SqlStorage) -> list[Stored[User]]:
-    """Return all users."""
-    with storage.read() as view:
-        return view.find(User)
 
 
 def fail(try_it: Callable[[], object], count: int = 1, message: str = SAME_MESSAGE) -> None:
