@@ -390,3 +390,15 @@ Append-only log of completed tasks, architectural decisions, public interfaces, 
 * **Public Interfaces / Targets Available:**
   * Build: `.venv\Scripts\python.exe -m PyInstaller --noconfirm --clean packaging/lumara.spec`, which takes half a minute
   * Test: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/smoke-exe.ps1 [-Program FILE] [-TimeoutSeconds N]`
+
+### Issue #54 — Lumara.exe like an office user
+* **Date:** 2027-01-01
+* **Changes:**
+  * Added `tests/exe_checks.py`, with nine checks. Each one starts the real `dist/Lumara.exe` on a hidden desktop, and closes it with the X of its window. It covers a normal start, a portable `data` folder, a write-protected program folder, a replaced and a moved program, two windows, the cleanup after closing, and a damaged database. All of it works, so nothing in Lumara had to change.
+  * The checks prove that `where.exe` finds `cmd` but no Python, and that no file of the Python on the computer is loaded.
+  * They are not part of the normal test run. Without a build, they fail. `tests/test_packaging.py` checks this.
+* **Measurement:** A closed Lumara ends after 0.4 seconds, and its 27 MB of temporary files are gone.
+* **Public Interfaces / Targets Available:**
+  * Check: `.venv\Scripts\python.exe -m pytest tests/exe_checks.py -v` after a build, which takes half a minute
+  * `tests/running_exe.py`: `RunningExe(program, environment)`, `Window`, `loaded_files(process_id)`, and `wait_until(condition, what)`
+  * `tests/hidden_desktop.py`: `DESKTOP_NAME`

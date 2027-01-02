@@ -401,6 +401,8 @@ lumara/
     ├── conftest.py                      # Temporary data folder, hidden windows & time limits
     ├── fakes.py                         # Fixed clock & other stand-ins for the outside world
     ├── real_starts.py                   # Starts Lumara as a program of its own
+    ├── running_exe.py                   # Starts Lumara.exe & uses its windows
+    ├── exe_checks.py                    # Checks Lumara.exe like a user, after a build
     └── test_*.py                        # Deterministic unit & headless Tk smoke tests
 ```
 
@@ -685,6 +687,7 @@ flowchart LR
 * **Safe Read-Only vs. Writable Paths:** Bundled assets load from `sys._MEIPASS`. Customer data (`lumara.db`, `vault/`, `settings.json`, logs) never touches temporary extraction folders. It defaults to `%LOCALAPPDATA%\Lumara\`, a portable sibling `data/` directory if present, or `LUMARA_DATA_DIR`. A run from source uses `data/` in the repository, so development never opens an installed copy's data. Lumara stops with a message when it cannot find or write to the data folder, read its settings, open its log, or use its database.
 * **Data Survives Upgrades:** Replacing `Lumara.exe` leaves customer data in place. Lumara saves a backup before it upgrades the database.
 * **Automated Executable Verification:** `scripts/smoke-exe.ps1` runs `dist\Lumara.exe --headless-smoke`, which starts Lumara with a temporary data folder and an invisible window. It reads the bundled files, creates a database, opens every area in both themes, runs a background job, and closes everything, then exits `0`. Any problem exits `1`, also when nothing happens for a minute. The `.exe` has no console, and PowerShell does not wait for such a program. The script therefore waits for it, and prints the result from a report file. The executable is built from Milestone 5 onward, so packaging problems surface early.
+* **Checked Like a User Works:** `tests/exe_checks.py` starts the real `Lumara.exe` for a made-up Windows user for whom no Python can be found. It checks where the data is, a portable `data/` folder, a write-protected program folder, a new or moved copy of the program, two windows at once, a damaged database, and that a closed Lumara leaves no temporary files.
 
 ---
 
@@ -787,6 +790,7 @@ $env:LUMARA_DATA_DIR = ".scratch\dev-data"
 # 4. Build and smoke-test the standalone Windows executable
 .venv\Scripts\python.exe -m PyInstaller --noconfirm --clean packaging/lumara.spec
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/smoke-exe.ps1
+.venv\Scripts\python.exe -m pytest tests/exe_checks.py -v
 ```
 
 ### Known Scope & Limits

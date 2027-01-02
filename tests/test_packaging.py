@@ -275,3 +275,33 @@ def test_script_looks_in_the_build_folder(tmp_path: Path) -> None:
     )
     assert result.returncode == 1
     assert str(tmp_path / "dist" / "Lumara.exe") in result.stdout
+
+
+# --- The checks of the finished program -----------------------------------------------------
+
+
+def run_pytest(place: Path) -> subprocess.CompletedProcess[str]:
+    """Run the tests in a folder or file as a program of its own."""
+    command = [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", str(place)]
+    return subprocess.run(
+        command,
+        cwd=place.parent,
+        capture_output=True,
+        text=True,
+        timeout=SCRIPT_LIMIT_SECONDS,
+        check=False,
+    )
+
+
+def test_checks_need_a_build(tmp_path: Path) -> None:
+    """They stay out of the normal test run. Started by name, they fail instead of being skipped."""
+    folder = tmp_path / "tests"
+    folder.mkdir()
+    for name in ("conftest.py", "hidden_desktop.py", "running_exe.py", "exe_checks.py"):
+        shutil.copy(REPOSITORY / "tests" / name, folder)
+    assert run_pytest(folder).returncode == pytest.ExitCode.NO_TESTS_COLLECTED
+    result = run_pytest(folder / "exe_checks.py")
+    assert result.returncode == pytest.ExitCode.TESTS_FAILED
+    assert f"There is no program at {tmp_path / 'dist' / 'Lumara.exe'}" in result.stdout
+    assert "passed" not in result.stdout
+    assert "skipped" not in result.stdout
