@@ -13,6 +13,8 @@ from ctypes import wintypes
 
 # GENERIC_ALL: everything that a program can do on its normal desktop.
 _ALL_RIGHTS = 0x10000000
+# The number of the process keeps two test runs apart.
+DESKTOP_NAME = f"lumara-tests-{os.getpid()}"
 
 
 def use_hidden_desktop() -> None:
@@ -25,8 +27,8 @@ def use_hidden_desktop() -> None:
     """
     user = ctypes.WinDLL("user32", use_last_error=True)
     user.CreateDesktopW.restype = wintypes.HANDLE
-    name = f"lumara-tests-{os.getpid()}"
-    desktop = wintypes.HANDLE(user.CreateDesktopW(name, None, None, 0, _ALL_RIGHTS, None))
+    created = user.CreateDesktopW(DESKTOP_NAME, None, None, 0, _ALL_RIGHTS, None)
+    desktop = wintypes.HANDLE(created)
     if not desktop or not user.SetThreadDesktop(desktop):
         raise ctypes.WinError(ctypes.get_last_error())
     # Windows would look for its help with Asian keyboards, which does not run on this desktop,
